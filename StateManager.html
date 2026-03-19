@@ -1,0 +1,274 @@
+<script>
+/**
+ * StateManager - Global state, pub/sub, server call wrapper, navigation
+ */
+(function() {
+  'use strict';
+
+  // ---- State ----
+  window.AppState = {
+    people: new Map(),
+    relationships: [],
+    currentView: 'dashboard',
+    selectedPersonId: null,
+    personDetailMode: 'view', // 'view' | 'list'
+    searchQuery: '',
+    filterStatus: 'all',
+    treeRootPersonId: null,
+    treeDepth: 3,
+    treeLayout: 'hierarchy',
+    isLoading: true,
+    lastSynced: null,
+    toasts: [],
+    recentActivity: [],
+    editingPerson: null, // null or person object
+    showEditPanel: false,
+    showRelModal: false,
+    queryPersonA: null,
+    queryPersonB: null,
+    queryResult: null
+  };
+
+  // ---- Pub/Sub ----
+  var _subscribers = {};
+
+  AppState.subscribe = function(key, callback) {
+    if (!_subscribers[key]) _subscribers[key] = [];
+    _subscribers[key].push(callback);
+    return function unsubscribe() {
+      _subscribers[key] = _subscribers[key].filter(function(cb) { return cb !== callback; });
+    };
+  };
+
+  AppState.set = function(key, value) {
+    AppState[key] = value;
+    var subs = _subscribers[key] || [];
+    subs.forEach(function(cb) {
+      try { cb(value); } catch(e) { console.error('Subscriber error:', e); }
+    });
+  };
+
+  AppState.notify = function(key) {
+    var subs = _subscribers[key] || [];
+    subs.forEach(function(cb) {
+      try { cb(AppState[key]); } catch(e) { console.error('Subscriber error:', e); }
+    });
+  };
+
+  // ---- Server Call Wrapper ----
+  window.serverCall = function(functionName) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function(resolve, reject) {
+      var runner = google.script.run
+        .withSuccessHandler(function(result) {
+          if (result && result.success === false) {
+            showToast(result.error || 'An error occurred', 'error');
+            reject(new Error(result.error));
+          } else {
+            resolve(result);
+          }
+        })
+        .withFailureHandler(function(error) {
+          showToast('Server error: ' + error.message, 'error');
+          reject(error);
+        });
+
+      // Apply arguments
+      runner[functionName].apply(runner, args);
+    });
+  };
+
+  // ---- Navigation ----
+  window.navigateTo = function(view, params) {
+    params = params || {};
+    var views = ['dashboard', 'people', 'tree', 'query'];
+    if (views.indexOf(view) === -1) return;
+
+    // Hide all views
+    views.forEach(function(v) {
+      var el = document.getElementById('view-' + v);
+      if (el) el.classList.add('hidden');
+    });
+
+    // Show target view
+    var target = document.getElementById('view-' + view);
+    if (target) target.classList.remove('hidden');
+
+    // Update tab indicators
+    document.querySelectorAll('[data-tab]').forEach(function(tab) {
+      if (tab.dataset.tab === view) {
+        tab.classList.remove('tab-inactive');
+        tab.classList.add('tab-active');
+      } else {
+        tab.classList.remove('tab-active');
+        tab.classList.add('tab-inactive');
+      }
+    });
+
+    // Update bottom nav
+    document.querySelectorAll('[data-bnav]').forEach(function(btn) {
+      if (btn.dataset.bnav === view) {
+        btn.classList.remove('bottom-nav-inactive');
+        btn.classList.add('bottom-nav-active');
+      } else {
+        btn.classList.remove('bottom-nav-active');
+        btn.classList.add('bottom-nav-inactive');
+      }
+    });
+
+    AppState.set('currentView', view);
+
+    if (params.personId) {
+      AppState.set('selectedPersonId', params.personId);
+    }
+
+    // Trigger view-specific init
+    if (view === 'tree' && typeof initTreeView === 'function') initTreeView();
+    if (view === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
+    if (view === 'people' && typeof renderPeopleView === 'function') renderPeopleView();
+    if (view === 'query' && typeof renderQueryView === 'function') renderQueryView();
+  };
+
+  // ---- Init App ----
+  window.initApp = function() {
+    serverCall('App_getInitialData')
+      .then(function(result) {
+        var data = result.data;
+
+        // Populate people map
+        AppState.people = new Map();
+        (data.people || []).forEach(function(p) {
+          AppState.people.set(p.id, p);
+        });
+
+        AppState.relationships = data.relationships || [];
+        AppState.recentActivity = data.recentActivity || [];
+        AppState.lastSynced = new Date();
+        AppState.set('isLoading', false);
+
+        // Hide loading screen, show content
+        var loadingScreen = document.getElementById('loading-screen');
+        if (loadingScreen) loadingScreen.style.display = 'none';
+
+        // Render initial view
+        navigateTo('dashboard');
+      })
+      .catch(function(err) {
+        console.error('Init failed:', err);
+        document.getElementById('loading-screen').innerHTML =
+          '<div style="text-align:center;">' +
+          '<p style="font-family:Cormorant Garamond,serif;font-size:20px;color:var(--rust);margin-bottom:8px;">Unable to load data</p>' +
+          '<p style="color:var(--text-muted);font-size:14px;margin-bottom:24px;">Please check your Drive permissions and try again.</p>' +
+          '<button onclick="initApp()" class="btn-gold">Retry</button>' +
+          '</div>';
+      });
+  };
+
+  // ---- Helper: Get people as sorted array ----
+  window.getPeopleArray = function() {
+    var arr = [];
+    AppState.people.forEach(function(p) { arr.push(p); });
+    arr.sort(function(a, b) { return a.fullName.localeCompare(b.fullName); });
+    return arr;
+  };
+
+  // ---- Helper: Get person by ID ----
+  window.getPersonById = function(id) {
+    return AppState.people.get(id) || null;
+  };
+
+  // ---- Helper: Get relationships for a person ----
+  window.getRelationshipsForPerson = function(personId) {
+    return AppState.relationships.filter(function(r) {
+      return r.personId1 === personId || r.personId2 === personId;
+    });
+  };
+
+  // ---- Helper: Format date for display ----
+  window.formatDate = function(dateStr) {
+    if (!dateStr) return '';
+    return dateStr;
+  };
+
+  // ---- Helper: Get initials from name ----
+  window.getInitials = function(name) {
+    if (!name) return '?';
+    var parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  };
+
+  // ---- Helper: Relative time ----
+  window.timeAgo = function(dateStr) {
+    if (!dateStr) return '';
+    var date = new Date(dateStr);
+    var now = new Date();
+    var diffMs = now - date;
+    var diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return 'just now';
+    if (diffMin < 60) return diffMin + ' min ago';
+    var diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return diffHr + ' hour' + (diffHr > 1 ? 's' : '') + ' ago';
+    var diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 30) return diffDay + ' day' + (diffDay > 1 ? 's' : '') + ' ago';
+    return date.toLocaleDateString();
+  };
+
+  // ---- Helper: Escape HTML ----
+  window.escapeHtml = function(str) {
+    if (!str) return '';
+    var div = document.createElement('div');
+    div.appendChild(document.createTextNode(str));
+    return div.innerHTML;
+  };
+
+  // ---- Auto-refresh stale data ----
+  setInterval(function() {
+    if (AppState.lastSynced) {
+      var elapsed = Date.now() - AppState.lastSynced.getTime();
+      if (elapsed > 10 * 60 * 1000) { // 10 minutes
+        serverCall('App_getInitialData').then(function(result) {
+          var data = result.data;
+          AppState.people = new Map();
+          (data.people || []).forEach(function(p) { AppState.people.set(p.id, p); });
+          AppState.relationships = data.relationships || [];
+          AppState.recentActivity = data.recentActivity || [];
+          AppState.lastSynced = new Date();
+          AppState.notify('people');
+          AppState.notify('relationships');
+        }).catch(function() {});
+      }
+    }
+    // Update sync indicator
+    var syncEl = document.getElementById('sync-indicator');
+    if (syncEl && AppState.lastSynced) {
+      syncEl.textContent = 'Synced ' + timeAgo(AppState.lastSynced.toISOString());
+    }
+  }, 30000);
+
+  // ---- Keyboard shortcuts ----
+  document.addEventListener('keydown', function(e) {
+    // Esc to close modals/panels
+    if (e.key === 'Escape') {
+      if (AppState.showEditPanel) {
+        AppState.set('showEditPanel', false);
+        if (typeof renderEditPanel === 'function') renderEditPanel();
+      }
+      if (AppState.showRelModal) {
+        AppState.set('showRelModal', false);
+        if (typeof renderRelModal === 'function') renderRelModal();
+      }
+      closeAllModals();
+    }
+    // / to focus search (when not in an input)
+    if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+      e.preventDefault();
+      var searchInput = document.getElementById('people-search');
+      if (searchInput) {
+        navigateTo('people');
+        setTimeout(function() { searchInput.focus(); }, 100);
+      }
+    }
+  });
+})();
+</script>

@@ -1,0 +1,327 @@
+<script>
+/**
+ * DashboardView - Heritage "Roots" design: welcome state, stats, activity timeline, family overview
+ */
+(function () {
+  'use strict';
+
+  /* ── helpers ─────────────────────────────────────────────── */
+
+  function _initials(name) {
+    if (!name) return '?';
+    var parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+
+  function _avatarHtml(person) {
+    var gender  = (person.gender || '').toLowerCase();
+    var gClass  = gender === 'male' ? 'male' : gender === 'female' ? 'female' : '';
+    var initials = _initials(person.preferredName || person.fullName);
+    return '<div class="avatar-roots avatar-sm ' + gClass + '">' + escapeHtml(initials) + '</div>';
+  }
+
+  function _genBadge(person) {
+    var gen = person.generation;
+    if (!gen && gen !== 0) return '';
+    var cls = ['g1','g2','g3','g4'][Math.min(Math.abs(gen), 4) - 1] || 'g4';
+    var label = gen > 0 ? 'Gen +' + gen : gen < 0 ? 'Gen ' + gen : 'Gen 0';
+    return '<span class="gen-badge ' + cls + '">' + escapeHtml(label) + '</span>';
+  }
+
+  /* ── dot color by action type ─────────────────────────────── */
+  var _dotColors = {
+    add_person:        '#3D5A3E',   /* moss  */
+    update_person:     '#C8973A',   /* gold  */
+    delete_person:     '#A0442A',   /* rust  */
+    add_relationship:  '#C8973A',   /* gold  */
+    remove_relationship: '#A0442A', /* rust  */
+    create_snapshot:   '#5A7AC8',   /* blue  */
+    restore_snapshot:  '#5A7AC8'    /* blue  */
+  };
+
+  var _actionLabels = {
+    add_person:          'New member added',
+    update_person:       'Member record updated',
+    delete_person:       'Member removed',
+    add_relationship:    'Relationship established',
+    remove_relationship: 'Relationship removed',
+    create_snapshot:     'Backup created',
+    restore_snapshot:    'Backup restored'
+  };
+
+  /* ── welcome state ────────────────────────────────────────── */
+  function _renderWelcome() {
+    return [
+      '<div style="display:flex;align-items:center;justify-content:center;',
+             'min-height:calc(100vh - 120px);background:var(--parchment);">',
+        '<div class="card fade-up" style="max-width:440px;width:90%;text-align:center;padding:48px 40px;">',
+
+          /* decorative ring */
+          '<div style="width:88px;height:88px;margin:0 auto 28px;',
+               'border-radius:50%;',
+               'background:linear-gradient(135deg,rgba(200,151,58,0.18),rgba(61,90,62,0.14));',
+               'border:2px solid rgba(200,151,58,0.30);',
+               'display:flex;align-items:center;justify-content:center;">',
+            '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">',
+              '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+            '</svg>',
+          '</div>',
+
+          '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:32px;font-weight:600;',
+               'color:var(--bark);margin:0 0 12px;">Welcome to <em style="color:var(--gold);font-style:italic;">Roots</em></h1>',
+          '<p style="color:var(--text-muted);font-size:15px;line-height:1.6;margin:0 0 32px;">',
+            'Begin your family\'s story by adding the first member.',
+          '</p>',
+
+          '<button class="btn-gold" onclick="openEditPanel(null)" style="font-size:14px;padding:12px 30px;">',
+            '<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">',
+              '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>',
+            '</svg>',
+            'Add First Person',
+          '</button>',
+
+        '</div>',
+      '</div>'
+    ].join('');
+  }
+
+  /* ── stat card ────────────────────────────────────────────── */
+  function _statCard(opts) {
+    /* opts: { colorClass, label, value, subtitle } */
+    return [
+      '<div class="card stat-card ' + opts.colorClass + '" style="padding:20px 24px;">',
+        '<p class="stat-label" style="margin:0 0 6px;text-transform:uppercase;letter-spacing:0.08em;">',
+          escapeHtml(opts.label),
+        '</p>',
+        '<p class="stat-value" style="margin:0 0 4px;">' + escapeHtml(String(opts.value)) + '</p>',
+        opts.subtitle
+          ? '<p style="font-size:11px;color:var(--text-muted);margin:0;">' + escapeHtml(opts.subtitle) + '</p>'
+          : '',
+      '</div>'
+    ].join('');
+  }
+
+  /* ── timeline activity row ────────────────────────────────── */
+  function _activityRow(entry, isLast) {
+    var color = _dotColors[entry.action] || '#9E8472';
+    var label = _actionLabels[entry.action] || entry.action || 'Activity';
+    var detail = '';
+    if (entry.details) {
+      if (entry.details.name) {
+        detail = entry.details.name;
+      } else if (entry.details.person1 && entry.details.person2) {
+        detail = entry.details.person1 + ' \u2192 ' + entry.details.person2;
+      }
+    }
+
+    var ts   = entry.timestamp ? new Date(entry.timestamp) : null;
+    var time = ts ? timeAgo(ts.toISOString()) : '';
+
+    return [
+      '<div style="display:flex;gap:14px;position:relative;">',
+
+        /* left column: dot + vertical line */
+        '<div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;width:18px;">',
+          '<div style="width:12px;height:12px;border-radius:50%;background:' + color + ';',
+               'border:2px solid white;box-shadow:0 0 0 2px ' + color + '33;flex-shrink:0;margin-top:4px;">',
+          '</div>',
+          isLast ? '' :
+            '<div style="width:2px;flex:1;background:rgba(44,26,14,0.08);margin-top:4px;min-height:20px;"></div>',
+        '</div>',
+
+        /* right column: text */
+        '<div style="flex:1;padding-bottom:' + (isLast ? '0' : '16px') + ';">',
+          '<p style="margin:0 0 2px;font-size:13px;font-weight:500;color:var(--bark);">',
+            escapeHtml(label),
+            detail ? ' &mdash; <span style="color:var(--text-secondary);">' + escapeHtml(detail) + '</span>' : '',
+          '</p>',
+          time
+            ? '<p style="margin:0;font-size:11px;color:var(--text-muted);">' + escapeHtml(time) + '</p>'
+            : '',
+        '</div>',
+
+      '</div>'
+    ].join('');
+  }
+
+  /* ── person row ───────────────────────────────────────────── */
+  function _personRow(person, idx) {
+    var name = escapeHtml(person.preferredName || person.fullName || 'Unknown');
+    var birth = person.dateOfBirth ? 'b. ' + person.dateOfBirth.substring(0, 4) : '';
+    var status = person.isLiving
+      ? '<span class="tag-chip living">Living</span>'
+      : '<span class="tag-chip deceased">Deceased</span>';
+    var genBadge = _genBadge(person);
+
+    var delay = 'fade-up-d' + Math.min(idx + 1, 3);
+
+    return [
+      '<div class="person-card-roots fade-up ' + delay + '"',
+           ' onclick="navigateTo(\'people\', {personId:\'' + person.id + '\'});"',
+           ' role="button" tabindex="0"',
+           ' onkeydown="if(event.key===\'Enter\'||event.key===\' \')navigateTo(\'people\',{personId:\'' + person.id + '\'});">',
+        _avatarHtml(person),
+        '<div style="flex:1;min-width:0;">',
+          '<div style="font-size:14px;font-weight:500;color:var(--bark);',
+               'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + name + '</div>',
+          '<div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap;">',
+            birth ? '<span style="font-size:11px;color:var(--text-muted);">' + escapeHtml(birth) + '</span>' : '',
+            status,
+            genBadge,
+          '</div>',
+        '</div>',
+        '<svg width="14" height="14" fill="none" stroke="var(--text-muted)" viewBox="0 0 24 24" style="flex-shrink:0;">',
+          '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>',
+        '</svg>',
+      '</div>'
+    ].join('');
+  }
+
+  /* ── main render ──────────────────────────────────────────── */
+  window.renderDashboard = function () {
+    var container = document.getElementById('view-dashboard');
+    if (!container) return;
+
+    var peopleCount = AppState.people ? AppState.people.size : 0;
+
+    /* welcome / empty state */
+    if (peopleCount === 0) {
+      container.innerHTML = _renderWelcome();
+      return;
+    }
+
+    /* counts */
+    var livingCount   = 0;
+    var deceasedCount = 0;
+    AppState.people.forEach(function (p) {
+      if (p.isLiving) livingCount++;
+      else deceasedCount++;
+    });
+    var relCount    = AppState.relationships ? AppState.relationships.length : 0;
+    var lastSynced  = AppState.lastSynced ? timeAgo(AppState.lastSynced.toISOString()) : 'Never';
+
+    /* recent people sorted by createdAt desc */
+    var recentPeople = getPeopleArray()
+      .slice()
+      .sort(function (a, b) {
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      })
+      .slice(0, 6);
+
+    /* activity list */
+    var activity = (AppState.recentActivity || []).slice(0, 8);
+
+    /* ── build HTML ─────────────────────────────────────────── */
+    var html = [
+      '<div style="max-width:860px;margin:0 auto;padding:28px 20px 48px;display:flex;',
+           'flex-direction:column;gap:24px;">'
+    ].join('');
+
+    /* ── 1. STATS ROW ─────────────────────────────────────── */
+    html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;" class="fade-up">';
+    html += _statCard({
+      colorClass: 'gold',
+      label:    'Family Members',
+      value:    peopleCount,
+      subtitle: livingCount + ' living, ' + deceasedCount + ' deceased'
+    });
+    html += _statCard({
+      colorClass: 'moss',
+      label:    'Relationships',
+      value:    relCount,
+      subtitle: ''
+    });
+    html += _statCard({
+      colorClass: 'blue',
+      label:    'Last Synced',
+      value:    lastSynced,
+      subtitle: ''
+    });
+    html += '</div>';
+
+    /* ── 2. QUICK ADD ─────────────────────────────────────── */
+    html += [
+      '<div class="fade-up fade-up-d1" style="display:flex;align-items:center;gap:12px;">',
+        '<button class="btn-gold" onclick="openEditPanel(null)">',
+          '<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">',
+            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>',
+          '</svg>',
+          'Add Person',
+        '</button>',
+        '<span style="font-size:12px;color:var(--text-muted);">',
+          'Grow your tree one branch at a time.',
+        '</span>',
+      '</div>'
+    ].join('');
+
+    /* ── 3. ACTIVITY + OVERVIEW (two-column on wide, stacked on narrow) */
+    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;" class="dash-two-col">';
+
+    /* ── 3a. RECENT ACTIVITY / FAMILY TIMELINE ─────────────── */
+    html += '<div class="card fade-up fade-up-d2" style="padding:22px 24px;">';
+    html += '<h2 class="section-title" style="margin:0 0 18px;">Family Timeline</h2>';
+
+    if (activity.length === 0) {
+      html += [
+        '<div style="text-align:center;padding:32px 0;color:var(--text-muted);font-size:13px;">',
+          '<svg width="36" height="36" fill="none" stroke="currentColor" viewBox="0 0 24 24"',
+               ' style="margin:0 auto 10px;display:block;opacity:0.35;">',
+            '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"',
+                  ' d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+          '</svg>',
+          'No activity recorded yet.',
+        '</div>'
+      ].join('');
+    } else {
+      html += '<div style="padding:4px 0;">';
+      activity.forEach(function (entry, i) {
+        html += _activityRow(entry, i === activity.length - 1);
+      });
+      html += '</div>';
+    }
+
+    html += '</div>'; /* end timeline card */
+
+    /* ── 3b. FAMILY OVERVIEW ──────────────────────────────── */
+    html += '<div class="card fade-up fade-up-d2" style="padding:22px 24px;">';
+    html += [
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">',
+        '<h2 class="section-title" style="margin:0;">Family Overview</h2>',
+        '<button onclick="navigateTo(\'people\')"',
+               ' style="font-size:12px;color:var(--gold);background:none;border:none;',
+                       'cursor:pointer;font-family:\'DM Sans\',sans-serif;font-weight:500;">',
+          'View all &rarr;',
+        '</button>',
+      '</div>'
+    ].join('');
+
+    if (recentPeople.length === 0) {
+      html += '<p style="font-size:13px;color:var(--text-muted);text-align:center;padding:20px 0;">No members yet.</p>';
+    } else {
+      html += '<div style="display:flex;flex-direction:column;gap:8px;">';
+      recentPeople.forEach(function (p, i) {
+        html += _personRow(p, i);
+      });
+      html += '</div>';
+    }
+
+    html += '</div>'; /* end overview card */
+    html += '</div>'; /* end two-col grid */
+
+    html += '</div>'; /* end max-width wrapper */
+
+    container.innerHTML = html;
+
+    /* inject responsive grid breakpoint style scoped to this render */
+    var styleId = '_dash_responsive_style';
+    if (!document.getElementById(styleId)) {
+      var s = document.createElement('style');
+      s.id = styleId;
+      s.textContent = '@media(max-width:640px){.dash-two-col{grid-template-columns:1fr!important;}}';
+      document.head.appendChild(s);
+    }
+  };
+
+})();
+</script>

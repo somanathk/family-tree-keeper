@@ -1,0 +1,654 @@
+<!-- ============================================================
+     AppShell.html  –  Family Tree Keeper  (Roots Heritage Design)
+     Sidebar · Topbar · View containers · Mobile bottom nav
+     Toast container · Global modal
+     ============================================================ -->
+
+<div class="app-shell">
+
+  <!-- ── Sidebar (desktop) ──────────────────────────────────── -->
+  <aside class="sidebar" role="navigation" aria-label="Primary navigation">
+
+    <!-- Logo -->
+    <div class="sidebar-logo">
+      <div class="logo-mark">
+        <div class="logo-icon" aria-hidden="true">FTK</div>
+        <div>
+          Roots
+          <div class="logo-sub">Family Tree Keeper</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Nav section: Explore -->
+    <nav class="nav-section custom-scrollbar" aria-label="Explore">
+
+      <div class="nav-label">Explore</div>
+
+      <!-- Dashboard -->
+      <div class="nav-item active"
+           data-nav="dashboard"
+           role="button"
+           tabindex="0"
+           aria-label="Overview dashboard"
+           onclick="navigateTo('dashboard'); updateSidebarNav('dashboard');"
+           onkeydown="if(event.key==='Enter'||event.key===' '){navigateTo('dashboard');updateSidebarNav('dashboard');}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+          </svg>
+        </span>
+        Overview
+      </div>
+
+      <!-- People -->
+      <div class="nav-item"
+           data-nav="people"
+           role="button"
+           tabindex="0"
+           aria-label="Browse people"
+           onclick="navigateTo('people'); updateSidebarNav('people');"
+           onkeydown="if(event.key==='Enter'||event.key===' '){navigateTo('people');updateSidebarNav('people');}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+            <path d="M16 3.13a4 4 0 010 7.75"/>
+          </svg>
+        </span>
+        People
+        <span class="nav-badge" id="sidebar-people-count" aria-label="Number of people">0</span>
+      </div>
+
+      <!-- Family Tree -->
+      <div class="nav-item"
+           data-nav="tree"
+           role="button"
+           tabindex="0"
+           aria-label="Family tree view"
+           onclick="navigateTo('tree'); updateSidebarNav('tree');"
+           onkeydown="if(event.key==='Enter'||event.key===' '){navigateTo('tree');updateSidebarNav('tree');}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <circle cx="12" cy="4" r="2"/>
+            <path d="M12 6v4"/>
+            <path d="M8 10h8"/>
+            <path d="M8 10v2a2 2 0 002 2h4a2 2 0 002-2v-2"/>
+            <circle cx="6" cy="17" r="2"/>
+            <circle cx="12" cy="17" r="2"/>
+            <circle cx="18" cy="17" r="2"/>
+            <path d="M6 15v-1a2 2 0 012-2h8a2 2 0 012 2v1"/>
+          </svg>
+        </span>
+        Family Tree
+      </div>
+
+      <!-- Relationships / Query -->
+      <div class="nav-item"
+           data-nav="query"
+           role="button"
+           tabindex="0"
+           aria-label="Query relationships"
+           onclick="navigateTo('query'); updateSidebarNav('query');"
+           onkeydown="if(event.key==='Enter'||event.key===' '){navigateTo('query');updateSidebarNav('query');}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <path d="M10 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/>
+            <path d="M10 3v6h8"/>
+            <path d="M8 13h8M8 17h5"/>
+          </svg>
+        </span>
+        Relationships
+      </div>
+
+      <!-- Tools section -->
+      <div class="nav-label">Tools</div>
+
+      <!-- Backup -->
+      <div class="nav-item"
+           role="button"
+           tabindex="0"
+           aria-label="Create backup snapshot"
+           onclick="handleBackup();"
+           onkeydown="if(event.key==='Enter'||event.key===' '){handleBackup();}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+        </span>
+        Backup
+      </div>
+
+      <!-- Settings -->
+      <div class="nav-item"
+           role="button"
+           tabindex="0"
+           aria-label="Open settings"
+           onclick="openSettingsModal();"
+           onkeydown="if(event.key==='Enter'||event.key===' '){openSettingsModal();}">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+          </svg>
+        </span>
+        Settings
+      </div>
+
+    </nav>
+
+    <!-- Sidebar Footer: User info -->
+    <div class="sidebar-footer">
+      <div class="sidebar-footer-avatar" aria-hidden="true">TA</div>
+      <div>
+        <div class="sidebar-footer-name">Tree Admin</div>
+        <div class="sidebar-footer-role">Administrator</div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── Main Area ──────────────────────────────────────────── -->
+  <main class="main-area" role="main">
+
+    <!-- Top Bar -->
+    <header class="topbar" role="banner">
+
+      <h1 class="topbar-title">The <em>Family</em> Tree</h1>
+
+      <!-- Sync indicator -->
+      <span id="sync-indicator"
+            style="font-size:11px;color:var(--text-muted);font-family:monospace;white-space:nowrap;flex-shrink:0;"
+            aria-live="polite"></span>
+
+      <!-- Search pill -->
+      <div class="search-pill" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;color:var(--text-muted);flex-shrink:0;" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <input type="search"
+               id="topbar-search"
+               placeholder="Search family members&hellip;"
+               aria-label="Search family members"
+               oninput="handleTopbarSearch(this.value)">
+      </div>
+
+      <!-- Backup icon button -->
+      <button class="icon-btn"
+              id="btn-backup"
+              onclick="handleBackup()"
+              title="Create backup snapshot"
+              aria-label="Create backup snapshot">
+        <span id="backup-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
+            <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+        </span>
+      </button>
+
+      <!-- Settings icon button -->
+      <button class="icon-btn"
+              onclick="openSettingsModal()"
+              title="Settings"
+              aria-label="Open settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+        </svg>
+      </button>
+
+      <!-- Add Member button -->
+      <button class="btn-gold"
+              onclick="openAddPersonForm()"
+              aria-label="Add a new family member">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;" aria-hidden="true">
+          <path d="M12 4v16m8-8H4"/>
+        </svg>
+        Add Member
+      </button>
+
+    </header>
+
+    <!-- Scrollable content area -->
+    <div class="flex-1 overflow-y-auto custom-scrollbar main-content-scroll" style="position:relative;">
+
+      <!-- Loading Screen -->
+      <div id="loading-screen"
+           style="display:flex;align-items:center;justify-content:center;min-height:100%;padding:3rem;"
+           role="status"
+           aria-label="Loading">
+        <div style="text-align:center;">
+          <div class="spinner spinner-lg" style="margin:0 auto 20px;" aria-hidden="true"></div>
+          <p style="font-family:'Cormorant Garamond',serif;font-size:18px;color:var(--text-secondary);font-weight:400;letter-spacing:0.04em;">
+            Loading Roots&hellip;
+          </p>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">Gathering your family history</p>
+        </div>
+      </div>
+
+      <!-- Dashboard View -->
+      <div id="view-dashboard"
+           class="hidden"
+           role="tabpanel"
+           aria-labelledby="nav-dashboard">
+      </div>
+
+      <!-- People View -->
+      <div id="view-people"
+           class="hidden"
+           role="tabpanel"
+           aria-labelledby="nav-people">
+      </div>
+
+      <!-- Family Tree View -->
+      <div id="view-tree"
+           class="hidden"
+           role="tabpanel"
+           aria-labelledby="nav-tree">
+      </div>
+
+      <!-- Relationships / Query View -->
+      <div id="view-query"
+           class="hidden"
+           role="tabpanel"
+           aria-labelledby="nav-query">
+      </div>
+
+    </div><!-- /content scroll area -->
+
+  </main><!-- /main area -->
+
+</div><!-- /app-shell -->
+
+<!-- ── Mobile Bottom Nav (shown < 768px via CSS) ──────────── -->
+<nav class="mobile-bottom-nav"
+     role="navigation"
+     aria-label="Mobile navigation">
+
+  <div class="mob-nav-item active"
+       data-bnav="dashboard"
+       role="button"
+       tabindex="0"
+       aria-label="Overview"
+       onclick="navigateTo('dashboard'); updateMobileNav('dashboard');"
+       onkeydown="if(event.key==='Enter'){navigateTo('dashboard');updateMobileNav('dashboard');}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+    </svg>
+    Home
+  </div>
+
+  <div class="mob-nav-item"
+       data-bnav="people"
+       role="button"
+       tabindex="0"
+       aria-label="People"
+       onclick="navigateTo('people'); updateMobileNav('people');"
+       onkeydown="if(event.key==='Enter'){navigateTo('people');updateMobileNav('people');}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+      <path d="M16 3.13a4 4 0 010 7.75"/>
+    </svg>
+    People
+  </div>
+
+  <div class="mob-nav-item"
+       data-bnav="tree"
+       role="button"
+       tabindex="0"
+       aria-label="Family Tree"
+       onclick="navigateTo('tree'); updateMobileNav('tree');"
+       onkeydown="if(event.key==='Enter'){navigateTo('tree');updateMobileNav('tree');}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="4" r="2"/>
+      <path d="M12 6v4M8 10h8"/>
+      <path d="M8 10v2a2 2 0 002 2h4a2 2 0 002-2v-2"/>
+      <circle cx="6" cy="17" r="2"/>
+      <circle cx="12" cy="17" r="2"/>
+      <circle cx="18" cy="17" r="2"/>
+    </svg>
+    Tree
+  </div>
+
+  <div class="mob-nav-item"
+       data-bnav="query"
+       role="button"
+       tabindex="0"
+       aria-label="Relationships"
+       onclick="navigateTo('query'); updateMobileNav('query');"
+       onkeydown="if(event.key==='Enter'){navigateTo('query');updateMobileNav('query');}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"/>
+      <path d="M21 21l-4.35-4.35"/>
+    </svg>
+    Search
+  </div>
+
+</nav>
+
+<!-- ── Toast Container ──────────────────────────────────────── -->
+<div id="toast-container"
+     style="position:fixed;bottom:24px;right:24px;z-index:200;display:flex;flex-direction:column-reverse;gap:10px;pointer-events:none;"
+     role="status"
+     aria-live="polite"
+     aria-atomic="false">
+</div>
+
+<!-- ── Global Modal ─────────────────────────────────────────── -->
+<div id="modal-backdrop"
+     style="display:none;position:fixed;inset:0;background:rgba(44,26,14,0.45);backdrop-filter:blur(4px);z-index:100;"
+     onclick="closeAllModals()"
+     aria-hidden="true">
+</div>
+
+<div id="global-modal"
+     style="display:none;position:fixed;inset:0;z-index:110;align-items:center;justify-content:center;padding:20px;pointer-events:none;"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="modal-title">
+
+  <div style="background:white;border-radius:var(--radius);box-shadow:0 24px 80px rgba(44,26,14,0.28);width:100%;max-width:480px;pointer-events:auto;overflow:hidden;">
+
+    <!-- Modal header -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px 16px;border-bottom:1px solid rgba(44,26,14,0.07);">
+      <h2 id="modal-title"
+          style="font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:500;color:var(--bark);">
+      </h2>
+      <button onclick="closeAllModals()"
+              style="width:32px;height:32px;border-radius:8px;border:none;background:var(--parchment);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);transition:background 0.2s;"
+              onmouseover="this.style.background='rgba(44,26,14,0.1)'"
+              onmouseout="this.style.background='var(--parchment)'"
+              aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Modal body -->
+    <div id="modal-body"
+         style="padding:20px 24px;font-size:14px;color:var(--text-secondary);max-height:60vh;overflow-y:auto;"
+         class="custom-scrollbar">
+    </div>
+
+    <!-- Modal actions -->
+    <div id="modal-actions"
+         style="display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:16px 24px;border-top:1px solid rgba(44,26,14,0.07);background:var(--cream);">
+    </div>
+
+  </div>
+</div>
+
+<!-- ── AppShell Scripts ──────────────────────────────────────── -->
+<script>
+(function () {
+  'use strict';
+
+  // ---- Update sidebar nav active state ----
+  window.updateSidebarNav = function (view) {
+    document.querySelectorAll('.nav-item[data-nav]').forEach(function (item) {
+      if (item.dataset.nav === view) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
+  };
+
+  // ---- Update mobile nav active state ----
+  window.updateMobileNav = function (view) {
+    document.querySelectorAll('.mob-nav-item[data-bnav]').forEach(function (item) {
+      if (item.dataset.bnav === view) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
+  };
+
+  // ---- Topbar search handler ----
+  window.handleTopbarSearch = function (query) {
+    if (!query || !query.trim()) return;
+    // Navigate to people and trigger search
+    navigateTo('people');
+    updateSidebarNav('people');
+    updateMobileNav('people');
+    var peopleSearch = document.getElementById('people-search');
+    if (peopleSearch) {
+      peopleSearch.value = query;
+      peopleSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (window.AppState) {
+      AppState.set('searchQuery', query);
+    }
+  };
+
+  // ---- Open Add Person form ----
+  window.openAddPersonForm = function () {
+    if (typeof AppState !== 'undefined') {
+      AppState.set('editingPerson', null);
+      AppState.set('showEditPanel', true);
+      navigateTo('people');
+      updateSidebarNav('people');
+      updateMobileNav('people');
+      if (typeof renderEditPanel === 'function') renderEditPanel();
+    }
+  };
+
+  // ---- Backup button handler ----
+  window.handleBackup = function () {
+    var btn  = document.getElementById('btn-backup');
+    var icon = document.getElementById('backup-icon');
+
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    if (icon) {
+      icon.innerHTML = '<div class="spinner" aria-hidden="true" style="width:16px;height:16px;border-width:2px;"></div>';
+    }
+
+    serverCall('Audit_createSnapshot')
+      .then(function () {
+        showToast('Backup snapshot created successfully', 'success');
+      })
+      .catch(function () {
+        // error toast already shown by serverCall
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false;
+        if (icon) {
+          icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;" aria-hidden="true">'
+            + '<path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>'
+            + '</svg>';
+        }
+      });
+  };
+
+  // ---- Settings modal ----
+  window.openSettingsModal = function () {
+    var body = ''
+      + '<div style="display:flex;flex-direction:column;gap:20px;">'
+
+      // Backup & Restore section
+      + '<section>'
+      + '<p class="section-label">Backup &amp; Restore</p>'
+      + '<div style="display:flex;flex-direction:column;gap:10px;">'
+
+      + '<div style="display:flex;align-items:flex-start;gap:14px;padding:14px;background:var(--cream);border-radius:var(--radius-sm);border:1px solid rgba(44,26,14,0.08);">'
+      + '<div style="flex:1;min-width:0;">'
+      + '<p style="font-size:13px;font-weight:600;color:var(--bark);margin-bottom:3px;">Create Snapshot</p>'
+      + '<p style="font-size:12px;color:var(--text-muted);">Save a full backup of all people and relationships to Google Drive.</p>'
+      + '</div>'
+      + '<button onclick="closeAllModals(); handleBackup();" class="btn-gold" style="padding:7px 16px;font-size:12px;flex-shrink:0;">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;" aria-hidden="true"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>'
+      + 'Backup Now'
+      + '</button>'
+      + '</div>'
+
+      + '<div style="display:flex;align-items:flex-start;gap:14px;padding:14px;background:var(--cream);border-radius:var(--radius-sm);border:1px solid rgba(44,26,14,0.08);">'
+      + '<div style="flex:1;min-width:0;">'
+      + '<p style="font-size:13px;font-weight:600;color:var(--bark);margin-bottom:3px;">Restore from Snapshot</p>'
+      + '<p style="font-size:12px;color:var(--text-muted);">Overwrite current data from a previously saved backup. Cannot be undone.</p>'
+      + '</div>'
+      + '<button onclick="openRestoreFlow();" class="btn-danger-outline" style="padding:7px 16px;font-size:12px;flex-shrink:0;">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;" aria-hidden="true"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>'
+      + 'Restore'
+      + '</button>'
+      + '</div>'
+
+      + '</div>'
+      + '</section>'
+
+      // Data stats section
+      + '<section>'
+      + '<p class="section-label">Data</p>'
+      + '<div style="background:var(--cream);border-radius:var(--radius-sm);border:1px solid rgba(44,26,14,0.08);overflow:hidden;">'
+      + '<div style="display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(44,26,14,0.06);">'
+      + '<span style="font-size:13px;color:var(--text-muted);">Total people</span>'
+      + '<span style="font-size:13px;font-weight:600;color:var(--bark);font-family:monospace;" id="settings-people-count">&mdash;</span>'
+      + '</div>'
+      + '<div style="display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(44,26,14,0.06);">'
+      + '<span style="font-size:13px;color:var(--text-muted);">Total relationships</span>'
+      + '<span style="font-size:13px;font-weight:600;color:var(--bark);font-family:monospace;" id="settings-rel-count">&mdash;</span>'
+      + '</div>'
+      + '<div style="display:flex;justify-content:space-between;padding:10px 14px;">'
+      + '<span style="font-size:13px;color:var(--text-muted);">Last synced</span>'
+      + '<span style="font-size:13px;font-weight:600;color:var(--bark);font-family:monospace;" id="settings-last-synced">&mdash;</span>'
+      + '</div>'
+      + '</div>'
+      + '</section>'
+
+      + '</div>';
+
+    showModal('Settings', body, [
+      { label: 'Close', onclick: 'closeAllModals()' }
+    ]);
+
+    // Populate live stats
+    try {
+      if (window.AppState) {
+        var peopleEl  = document.getElementById('settings-people-count');
+        var relEl     = document.getElementById('settings-rel-count');
+        var syncedEl  = document.getElementById('settings-last-synced');
+        if (peopleEl)  peopleEl.textContent  = AppState.people  ? AppState.people.size  : '\u2014';
+        if (relEl)     relEl.textContent     = AppState.relationships ? AppState.relationships.length : '\u2014';
+        if (syncedEl)  syncedEl.textContent  = AppState.lastSynced
+          ? (typeof timeAgo === 'function' ? timeAgo(AppState.lastSynced.toISOString()) : AppState.lastSynced.toLocaleTimeString())
+          : 'Never';
+      }
+    } catch (e) { /* AppState not ready yet */ }
+  };
+
+  // ---- Restore flow ----
+  window.openRestoreFlow = function () {
+    closeAllModals();
+
+    var body = ''
+      + '<div style="display:flex;flex-direction:column;gap:14px;">'
+
+      + '<div style="display:flex;gap:12px;padding:12px 14px;background:rgba(200,151,58,0.08);border:1px solid rgba(200,151,58,0.25);border-radius:var(--radius-sm);">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;color:var(--gold);flex-shrink:0;margin-top:1px;" aria-hidden="true">'
+      + '<path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>'
+      + '</svg>'
+      + '<p style="font-size:13px;color:var(--text-secondary);">Restoring from a snapshot will <strong style="color:var(--bark);">overwrite all current data</strong>. This action cannot be undone. Create a backup first if needed.</p>'
+      + '</div>'
+
+      + '<p style="font-size:13px;color:var(--text-muted);">Loading available snapshots&hellip;</p>'
+      + '<div id="snapshot-list" class="custom-scrollbar" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;"></div>'
+      + '</div>';
+
+    showModal('Restore from Snapshot', body, [
+      { label: 'Cancel', onclick: 'closeAllModals()' }
+    ]);
+
+    serverCall('Audit_listSnapshots')
+      .then(function (result) {
+        var listEl = document.getElementById('snapshot-list');
+        if (!listEl) return;
+        var snapshots = (result && result.data) ? result.data : [];
+        // Remove the loading text
+        var stale = listEl.previousElementSibling;
+        if (stale && stale.tagName === 'P') stale.remove();
+
+        if (snapshots.length === 0) {
+          listEl.innerHTML = '<p style="font-size:13px;color:var(--text-muted);text-align:center;padding:24px 0;">No snapshots found. Create a backup first.</p>';
+          return;
+        }
+
+        listEl.innerHTML = snapshots.map(function (s) {
+          var label = s.label || s.id || 'Snapshot';
+          var ts    = s.createdAt ? (typeof timeAgo === 'function' ? timeAgo(s.createdAt) : s.createdAt) : '';
+          var safeId = typeof escapeHtml === 'function' ? escapeHtml(s.id) : s.id;
+          var safeLabel = typeof escapeHtml === 'function' ? escapeHtml(label) : label;
+          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--cream);border-radius:var(--radius-sm);border:1px solid rgba(44,26,14,0.07);">'
+            + '<div style="min-width:0;">'
+            + '<p style="font-size:13px;font-weight:500;color:var(--bark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + safeLabel + '</p>'
+            + (ts ? '<p style="font-size:11px;color:var(--text-muted);font-family:monospace;margin-top:2px;">' + ts + '</p>' : '')
+            + '</div>'
+            + '<button onclick="confirmRestore(\'' + safeId + '\')" class="btn-danger-outline" style="padding:5px 14px;font-size:12px;flex-shrink:0;">Restore</button>'
+            + '</div>';
+        }).join('');
+
+        var actionsEl = document.getElementById('modal-actions');
+        if (actionsEl) {
+          actionsEl.innerHTML = '<button onclick="closeAllModals()" class="btn-outline">Close</button>';
+        }
+      })
+      .catch(function () {
+        var listEl = document.getElementById('snapshot-list');
+        if (listEl) listEl.innerHTML = '<p style="font-size:13px;color:var(--rust);text-align:center;padding:24px 0;">Failed to load snapshots. Please try again.</p>';
+      });
+  };
+
+  // ---- Confirm restore ----
+  window.confirmRestore = function (snapshotId) {
+    if (!snapshotId) return;
+    var safeId = typeof escapeHtml === 'function' ? escapeHtml(snapshotId) : snapshotId;
+    showModal('Confirm Restore', ''
+      + '<p style="font-size:14px;color:var(--text-secondary);">Are you sure you want to restore this snapshot? All current data will be permanently replaced.</p>',
+      [
+        { label: 'Cancel',  onclick: 'closeAllModals()' },
+        { label: 'Restore', variant: 'danger', onclick: 'executeRestore(\'' + safeId + '\')' }
+      ]
+    );
+  };
+
+  // ---- Execute restore ----
+  window.executeRestore = function (snapshotId) {
+    closeAllModals();
+    showToast('Restoring snapshot\u2026', 'info');
+    serverCall('Audit_restoreSnapshot', snapshotId)
+      .then(function () {
+        showToast('Restore complete. Reloading data\u2026', 'success');
+        if (typeof initApp === 'function') {
+          setTimeout(initApp, 1500);
+        }
+      })
+      .catch(function () {
+        // error toast already shown by serverCall
+      });
+  };
+
+  // ---- Keep people badge count in sync ----
+  if (window.AppState) {
+    AppState.subscribe('people', function (peopleMap) {
+      var badge = document.getElementById('sidebar-people-count');
+      if (badge && peopleMap) badge.textContent = peopleMap.size;
+    });
+  }
+
+  // ---- Patch navigateTo to also update sidebar + mobile nav ----
+  var _origNavigateTo = window.navigateTo;
+  if (typeof _origNavigateTo === 'function') {
+    window.navigateTo = function (view, params) {
+      _origNavigateTo(view, params);
+      updateSidebarNav(view);
+      updateMobileNav(view);
+    };
+  }
+
+}());
+</script>

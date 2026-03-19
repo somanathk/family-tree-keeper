@@ -1,0 +1,1149 @@
+<script>
+/**
+ * PeopleView — List, detail, edit panel, search/filter, and relationship management
+ * Design system: "Roots" heritage (bark/gold/parchment/cream palette)
+ */
+
+// ---- Module-level state ----
+var _peoplePageOffset = 0;
+var _peoplePageSize   = 50;
+var _relModalPersonId = null;
+var _relModalPicker   = null;
+
+// =============================================================================
+// MAIN RENDER
+// =============================================================================
+
+window.renderPeopleView = function() {
+  var container = document.getElementById('view-people');
+  if (!container) return;
+
+  if (AppState.selectedPersonId && AppState.personDetailMode === 'view') {
+    container.innerHTML = _renderPersonDetail(AppState.selectedPersonId);
+  } else {
+    _peoplePageOffset = 0;
+    container.innerHTML = _renderPersonList();
+    _bindListEvents();
+  }
+
+  renderEditPanel();
+  renderRelModal();
+};
+
+// =============================================================================
+// PERSON LIST
+// =============================================================================
+
+function _renderPersonList() {
+  var people   = _getFilteredPeople();
+  var page     = people.slice(0, _peoplePageSize);
+  var allPpl   = getPeopleArray();
+  var living   = allPpl.filter(function(p) { return p.isLiving; }).length;
+  var deceased = allPpl.filter(function(p) { return !p.isLiving; }).length;
+
+  var html =
+    '<div style="max-width:900px;margin:0 auto;padding:28px 20px 48px;">' +
+
+    // ── Page header ──
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">' +
+      '<div>' +
+        '<h1 class="section-title" style="font-size:26px;margin:0 0 2px;">Family Members</h1>' +
+        '<p style="font-size:13px;color:var(--text-muted);margin:0;">' +
+          allPpl.length + ' ' + (allPpl.length === 1 ? 'person' : 'people') + ' recorded' +
+        '</p>' +
+      '</div>' +
+      '<button onclick="openEditPanel(null)" class="btn-gold">' +
+        Icons.plus + ' Add Person' +
+      '</button>' +
+    '</div>' +
+
+    // ── Search ──
+    '<div class="search-pill" style="width:100%;max-width:100%;margin-bottom:16px;border-radius:12px;">' +
+      '<span style="color:var(--text-muted);flex-shrink:0;">' + Icons.search + '</span>' +
+      '<input id="people-search" type="text" placeholder="Search by name, place, tags or notes…" ' +
+        'value="' + escapeHtml(AppState.searchQuery) + '" ' +
+        'style="width:100%;font-size:14px;">' +
+    '</div>' +
+
+    // ── Filter chips ──
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px;">' +
+      _filterChip('all',      'All',      allPpl.length) +
+      _filterChip('living',   'Living',   living) +
+      _filterChip('deceased', 'Deceased', deceased) +
+    '</div>';
+
+  if (people.length === 0) {
+    var isEmpty = allPpl.length === 0;
+    html += _renderEmptyState(
+      isEmpty ? 'No family members yet' : 'No matches found',
+      isEmpty
+        ? 'Start building your family tree by adding the first person.'
+        : 'Try adjusting your search or filter.',
+      isEmpty ? 'Add First Person' : null,
+      isEmpty ? 'openEditPanel(null)' : null
+    );
+  } else {
+    html += '<div id="people-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;">';
+    page.forEach(function(p) { html += _renderPersonCard(p); });
+    html += '</div>';
+
+    if (people.length > _peoplePageSize) {
+      html +=
+        '<div style="margin-top:24px;text-align:center;">' +
+          '<button id="load-more-btn" class="btn-outline">' +
+            'Load more (' + (people.length - _peoplePageSize) + ' remaining)' +
+          '</button>' +
+        '</div>';
+    }
+
+    html +=
+      '<p style="margin-top:16px;font-size:12px;color:var(--text-muted);text-align:right;">' +
+        'Showing ' + page.length + ' of ' + people.length + ' people' +
+      '</p>';
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function _filterChip(value, label, count) {
+  var active = (AppState.filterStatus || 'all') === value;
+  var style = active
+    ? 'background:var(--gold);color:var(--bark);border:1.5px solid var(--gold);font-weight:600;'
+    : 'background:var(--parchment);color:var(--text-muted);border:1.5px solid transparent;';
+  return (
+    '<button onclick="setPeopleFilter(\'' + value + '\')" ' +
+    'style="' + style + 'padding:6px 16px;border-radius:40px;font-size:13px;font-family:\'DM Sans\',sans-serif;cursor:pointer;transition:all 0.2s;">' +
+    escapeHtml(label) +
+    ' <span style="opacity:0.7;font-size:12px;">(' + count + ')</span>' +
+    '</button>'
+  );
+}
+
+function _renderPersonCard(p) {
+  var years = _lifeYears(p);
+
+  // Status chip
+  var statusChip = p.isLiving
+    ? '<span class="tag-chip living">Living</span>'
+    : '<span class="tag-chip deceased">Deceased</span>';
+
+  // Tags (max 3)
+  var tagsHtml = '';
+  if (p.tags && p.tags.length) {
+    tagsHtml = '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">' +
+      p.tags.slice(0, 3).map(function(t) {
+        return '<span class="tag-chip gold">' + escapeHtml(t) + '</span>';
+      }).join('') +
+      (p.tags.length > 3
+        ? '<span class="tag-chip" style="background:var(--parchment);">+' + (p.tags.length - 3) + '</span>'
+        : '') +
+    '</div>';
+  }
+
+  return (
+    '<div class="person-card-roots" onclick="selectPerson(\'' + p.id + '\')">' +
+      _avatarRoots(p, 'avatar-md') +
+      '<div style="flex:1;min-width:0;">' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<span style="font-family:\'Cormorant Garamond\',serif;font-size:17px;font-weight:600;' +
+            'color:var(--bark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+            escapeHtml(p.fullName) +
+          '</span>' +
+          (p.preferredName
+            ? '<span style="font-size:12px;color:var(--text-muted);">(' + escapeHtml(p.preferredName) + ')</span>'
+            : '') +
+        '</div>' +
+        (years
+          ? '<p style="font-size:12px;color:var(--text-secondary);margin:2px 0 0;">' + escapeHtml(years) + '</p>'
+          : '') +
+        '<div style="margin-top:6px;">' + statusChip + '</div>' +
+        tagsHtml +
+      '</div>' +
+    '</div>'
+  );
+}
+
+function _lifeYears(p) {
+  var birth = p.dateOfBirth ? p.dateOfBirth.substring(0, 4) : '';
+  var death = p.dateOfDeath ? p.dateOfDeath.substring(0, 4) : '';
+  if (!birth && !death) return '';
+  if (birth && !death && p.isLiving) return 'b. ' + birth;
+  if (birth && death) return birth + ' \u2013 ' + death;
+  if (birth) return birth + ' \u2013 ?';
+  return '';
+}
+
+function _getFilteredPeople() {
+  var all    = getPeopleArray();
+  var query  = (AppState.searchQuery || '').toLowerCase().trim();
+  var filter = AppState.filterStatus || 'all';
+
+  return all.filter(function(p) {
+    if (filter === 'living'   && !p.isLiving) return false;
+    if (filter === 'deceased' &&  p.isLiving) return false;
+    if (!query) return true;
+    return (
+      p.fullName.toLowerCase().indexOf(query) !== -1 ||
+      (p.preferredName && p.preferredName.toLowerCase().indexOf(query) !== -1) ||
+      (p.placeOfBirth  && p.placeOfBirth.toLowerCase().indexOf(query) !== -1) ||
+      (p.notes         && p.notes.toLowerCase().indexOf(query) !== -1) ||
+      (p.tags          && p.tags.some(function(t) { return t.toLowerCase().indexOf(query) !== -1; }))
+    );
+  });
+}
+
+function _bindListEvents() {
+  var searchInput = document.getElementById('people-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', function() {
+      AppState.searchQuery = this.value;
+      _peoplePageOffset = 0;
+      var container = document.getElementById('view-people');
+      if (container) {
+        container.innerHTML = _renderPersonList();
+        _bindListEvents();
+        renderEditPanel();
+        renderRelModal();
+      }
+    });
+    searchInput.focus();
+  }
+
+  var loadMoreBtn = document.getElementById('load-more-btn');
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener('click', function() {
+      _peoplePageOffset += _peoplePageSize;
+      var people   = _getFilteredPeople();
+      var nextPage = people.slice(_peoplePageOffset, _peoplePageOffset + _peoplePageSize);
+      var grid     = document.getElementById('people-grid');
+      if (grid) {
+        nextPage.forEach(function(p) { grid.insertAdjacentHTML('beforeend', _renderPersonCard(p)); });
+      }
+      if (_peoplePageOffset + _peoplePageSize >= people.length) {
+        loadMoreBtn.parentElement.remove();
+      } else {
+        loadMoreBtn.textContent = 'Load more (' + (people.length - _peoplePageOffset - _peoplePageSize) + ' remaining)';
+      }
+    });
+  }
+}
+
+window.selectPerson = function(personId) {
+  AppState.set('selectedPersonId', personId);
+  AppState.set('personDetailMode', 'view');
+  renderPeopleView();
+};
+
+window.setPeopleFilter = function(value) {
+  AppState.set('filterStatus', value);
+  _peoplePageOffset = 0;
+  var container = document.getElementById('view-people');
+  if (container) {
+    container.innerHTML = _renderPersonList();
+    _bindListEvents();
+    renderEditPanel();
+    renderRelModal();
+  }
+};
+
+// =============================================================================
+// EMPTY STATE
+// =============================================================================
+
+function _renderEmptyState(title, message, btnText, btnAction) {
+  return (
+    '<div style="display:flex;align-items:center;justify-content:center;min-height:380px;">' +
+      '<div class="card-flat" style="text-align:center;max-width:400px;padding:48px 32px;">' +
+        '<div style="width:64px;height:64px;border-radius:50%;background:var(--parchment);' +
+          'display:flex;align-items:center;justify-content:center;margin:0 auto 20px;' +
+          'color:var(--gold);font-size:28px;">' + Icons.users + '</div>' +
+        '<h2 class="section-title" style="font-size:20px;margin:0 0 10px;">' + escapeHtml(title) + '</h2>' +
+        '<p style="font-size:14px;color:var(--text-muted);margin:0 0 24px;">' + escapeHtml(message) + '</p>' +
+        (btnText
+          ? '<button onclick="' + btnAction + '" class="btn-gold">' + Icons.plus + ' ' + escapeHtml(btnText) + '</button>'
+          : '') +
+      '</div>' +
+    '</div>'
+  );
+}
+
+// =============================================================================
+// PERSON DETAIL
+// =============================================================================
+
+function _renderPersonDetail(personId) {
+  var person = getPersonById(personId);
+  if (!person) {
+    return '<div style="max-width:760px;margin:0 auto;padding:60px 20px;text-align:center;color:var(--text-muted);">Person not found.</div>';
+  }
+
+  var rels     = getRelationshipsForPerson(personId);
+  var parents  = _getParents(personId, rels);
+  var children = _getChildren(personId, rels);
+  var spouses  = _getSpouses(personId, rels);
+  var siblings = getSiblingsForPerson(personId);
+  var years    = _lifeYears(person);
+
+  var html =
+    '<div style="max-width:780px;margin:0 auto;padding:28px 20px 60px;">' +
+
+    // ── Back button ──
+    '<button onclick="backToList()" class="btn-outline" style="margin-bottom:22px;padding:7px 16px;">' +
+      Icons.arrowLeft + ' Back to People' +
+    '</button>' +
+
+    // ── Hero card — dark bark background ──
+    '<div style="background:var(--bark);border-radius:20px;padding:28px 28px 22px;margin-bottom:16px;position:relative;overflow:hidden;">' +
+      // subtle radial glow
+      '<div style="position:absolute;top:-60px;right:-60px;width:200px;height:200px;' +
+        'background:radial-gradient(circle,rgba(200,151,58,0.18) 0%,transparent 70%);pointer-events:none;"></div>' +
+
+      '<div style="display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;">' +
+        // Large avatar
+        _avatarRootsHero(person) +
+
+        '<div style="flex:1;min-width:200px;">' +
+          // Name + badge
+          '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">' +
+            '<h1 style="font-family:\'Cormorant Garamond\',serif;font-size:28px;font-weight:600;' +
+              'color:white;margin:0;line-height:1.2;">' + escapeHtml(person.fullName) + '</h1>' +
+            (person.isLiving
+              ? '<span class="tag-chip living" style="border:1px solid rgba(93,138,93,0.5);">Living</span>'
+              : '<span class="tag-chip deceased" style="border:1px solid rgba(90,122,200,0.4);">Deceased</span>') +
+          '</div>' +
+
+          (person.preferredName
+            ? '<p style="font-size:13px;color:rgba(255,255,255,0.55);margin:0 0 6px;font-style:italic;">' +
+                'Known as ' + escapeHtml(person.preferredName) + '</p>'
+            : '') +
+
+          (years
+            ? '<p style="font-size:13px;color:rgba(255,255,255,0.5);margin:0 0 10px;">' + escapeHtml(years) + '</p>'
+            : '') +
+
+          // Tags
+          (person.tags && person.tags.length
+            ? '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+                person.tags.map(function(t) {
+                  return '<span class="tag-chip gold" style="border:1px solid rgba(200,151,58,0.35);">' + escapeHtml(t) + '</span>';
+                }).join('') +
+              '</div>'
+            : '') +
+        '</div>' +
+      '</div>' +
+
+      // Action buttons
+      '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;padding-top:18px;' +
+        'border-top:1px solid rgba(255,255,255,0.08);">' +
+        '<button onclick="openEditPanel(getPersonById(\'' + person.id + '\'))" class="btn-outline" ' +
+          'style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:rgba(255,255,255,0.85);">' +
+          Icons.edit + ' Edit' +
+        '</button>' +
+        '<button onclick="viewPersonInTree(\'' + person.id + '\')" class="btn-outline" ' +
+          'style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.15);color:rgba(255,255,255,0.85);">' +
+          Icons.tree + ' View in Tree' +
+        '</button>' +
+        '<button onclick="confirmDeletePerson(\'' + person.id + '\')" class="btn-danger-outline" ' +
+          'style="margin-left:auto;border-color:rgba(160,68,42,0.4);color:#e07050;">' +
+          Icons.trash + ' Delete' +
+        '</button>' +
+      '</div>' +
+    '</div>' + // end hero
+
+    // ── Info grid ──
+    '<div class="card-flat" style="margin-bottom:16px;">' +
+      '<p class="section-label">Personal Details</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px;">' +
+        _infoField('Gender',        _formatGender(person.gender)) +
+        _infoField('Date of Birth', formatDate(person.dateOfBirth) || '\u2014') +
+        (!person.isLiving ? _infoField('Date of Death', formatDate(person.dateOfDeath) || '\u2014') : '') +
+        _infoField('Place of Birth', person.placeOfBirth || '\u2014') +
+      '</div>' +
+      (person.notes
+        ? '<div style="margin-top:18px;padding-top:16px;border-top:1px solid rgba(44,26,14,0.06);">' +
+            '<p class="section-label" style="margin-bottom:8px;">Notes</p>' +
+            '<p style="font-size:14px;color:var(--text-secondary);white-space:pre-wrap;line-height:1.6;margin:0;">' +
+              escapeHtml(person.notes) +
+            '</p>' +
+          '</div>'
+        : '') +
+    '</div>' +
+
+    // ── Relationships ──
+    '<div class="card-flat">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">' +
+        '<p class="section-label" style="margin:0;">Relationships</p>' +
+        '<button onclick="openRelModal(\'' + person.id + '\')" class="btn-gold" style="padding:7px 16px;font-size:12px;">' +
+          Icons.plus + ' Add' +
+        '</button>' +
+      '</div>' +
+      _renderRelSection('Parents',           parents,  rels, personId) +
+      _renderRelSection('Spouses / Partners', spouses,  rels, personId) +
+      _renderRelSection('Children',           children, rels, personId) +
+      _renderRelSection('Siblings',           siblings, [],   personId) +
+    '</div>' +
+
+    '</div>'; // end page wrapper
+
+  return html;
+}
+
+function _infoField(label, value) {
+  return (
+    '<div>' +
+      '<p class="field-label-roots">' + escapeHtml(label) + '</p>' +
+      '<p style="font-size:14px;color:var(--text-primary);margin:0;font-weight:500;">' + escapeHtml(String(value)) + '</p>' +
+    '</div>'
+  );
+}
+
+function _formatGender(g) {
+  var map = { male: 'Male', female: 'Female', other: 'Other', unknown: 'Unknown' };
+  return map[g] || (g ? g : 'Unknown');
+}
+
+// Relationship section (used in detail view)
+function _renderRelSection(title, items, rels, focusPersonId) {
+  var html =
+    '<div style="margin-bottom:20px;">' +
+      '<p style="font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;' +
+        'color:var(--text-muted);margin:0 0 10px;">' + escapeHtml(title) + '</p>';
+
+  if (!items || items.length === 0) {
+    html += '<p style="font-size:13px;color:var(--text-muted);font-style:italic;margin:0;">None recorded</p>';
+  } else {
+    html += '<div style="display:flex;flex-wrap:wrap;gap:10px;">';
+    items.forEach(function(item) {
+      var p       = item.person || item;
+      var rel     = item.rel || null;
+      var subLbl  = rel ? _relSubLabel(rel, focusPersonId) : '';
+
+      html +=
+        '<div style="display:flex;align-items:center;gap:6px;">' +
+          '<button onclick="selectPerson(\'' + p.id + '\')" class="relation-chip" ' +
+            'style="display:flex;flex-direction:column;align-items:center;gap:6px;min-width:90px;padding:12px 14px;">' +
+            _avatarRoots(p, 'avatar-sm') +
+            '<span style="font-size:12px;font-weight:600;color:var(--bark);white-space:nowrap;max-width:100px;' +
+              'overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.fullName) + '</span>' +
+            (subLbl
+              ? '<span style="font-size:11px;color:var(--text-muted);">' + escapeHtml(subLbl) + '</span>'
+              : '') +
+          '</button>' +
+          (rel
+            ? '<button onclick="confirmRemoveRelationship(\'' + rel.id + '\')" title="Remove relationship" ' +
+                'style="background:none;border:none;cursor:pointer;color:var(--text-muted);padding:4px;' +
+                'border-radius:50%;transition:color 0.2s;" ' +
+                'onmouseover="this.style.color=\'var(--rust)\'" onmouseout="this.style.color=\'var(--text-muted)\'">' +
+                Icons.close +
+              '</button>'
+            : '') +
+        '</div>';
+    });
+    html += '</div>';
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function _relSubLabel(rel, focusPersonId) {
+  if (rel.type === 'parent_child') return rel.subtype || '';
+  if (rel.type === 'spouse') {
+    var parts = [];
+    if (rel.subtype && rel.subtype !== 'marriage') parts.push(rel.subtype);
+    if (rel.status && rel.status !== 'active')     parts.push(rel.status);
+    return parts.join(', ');
+  }
+  return '';
+}
+
+// Relationship data helpers
+function _getParents(personId, rels) {
+  return rels
+    .filter(function(r) { return r.type === 'parent_child' && r.personId2 === personId; })
+    .map(function(r) {
+      var p = getPersonById(r.personId1);
+      return p ? { person: p, rel: r } : null;
+    })
+    .filter(Boolean);
+}
+
+function _getChildren(personId, rels) {
+  return rels
+    .filter(function(r) { return r.type === 'parent_child' && r.personId1 === personId; })
+    .map(function(r) {
+      var p = getPersonById(r.personId2);
+      return p ? { person: p, rel: r } : null;
+    })
+    .filter(Boolean);
+}
+
+function _getSpouses(personId, rels) {
+  return rels
+    .filter(function(r) { return r.type === 'spouse'; })
+    .map(function(r) {
+      var otherId = r.personId1 === personId ? r.personId2 : r.personId1;
+      var p       = getPersonById(otherId);
+      return p ? { person: p, rel: r } : null;
+    })
+    .filter(Boolean);
+}
+
+window.backToList = function() {
+  AppState.set('selectedPersonId', null);
+  AppState.set('personDetailMode', 'list');
+  renderPeopleView();
+};
+
+window.viewPersonInTree = function(personId) {
+  AppState.set('treeRootPersonId', personId);
+  navigateTo('tree');
+};
+
+window.confirmDeletePerson = function(personId) {
+  var person = getPersonById(personId);
+  if (!person) return;
+  showModal(
+    'Delete Person',
+    '<p style="font-size:14px;color:var(--text-secondary);">Are you sure you want to permanently remove ' +
+      '<strong>' + escapeHtml(person.fullName) + '</strong> from the family tree? ' +
+      'All their relationships will also be removed.</p>' +
+      '<p style="font-size:13px;color:var(--rust);margin-top:10px;font-weight:500;">This action cannot be undone.</p>',
+    [
+      { label: 'Cancel',  onclick: 'closeAllModals()' },
+      { label: 'Delete',  variant: 'danger', onclick: 'deletePerson(\'' + personId + '\')' }
+    ]
+  );
+};
+
+window.deletePerson = function(personId) {
+  closeAllModals();
+  var person = getPersonById(personId);
+  var name   = person ? person.fullName : 'Person';
+
+  // Optimistic remove
+  AppState.people.delete(personId);
+  AppState.relationships = AppState.relationships.filter(function(r) {
+    return r.personId1 !== personId && r.personId2 !== personId;
+  });
+  AppState.set('selectedPersonId', null);
+  AppState.set('personDetailMode', 'list');
+  renderPeopleView();
+
+  serverCall('People_delete', personId)
+    .then(function() {
+      showToast(escapeHtml(name) + ' has been deleted.', 'success');
+    })
+    .catch(function() {
+      // Rollback via reload
+      serverCall('App_getInitialData').then(function(result) {
+        var data = result.data;
+        AppState.people = new Map();
+        (data.people || []).forEach(function(p) { AppState.people.set(p.id, p); });
+        AppState.relationships = data.relationships || [];
+        renderPeopleView();
+      });
+    });
+};
+
+window.confirmRemoveRelationship = function(relId) {
+  showModal(
+    'Remove Relationship',
+    '<p style="font-size:14px;color:var(--text-secondary);">Remove this relationship record? ' +
+      'The people themselves will not be deleted.</p>',
+    [
+      { label: 'Cancel', onclick: 'closeAllModals()' },
+      { label: 'Remove', variant: 'danger', onclick: 'removeRelationship(\'' + relId + '\')' }
+    ]
+  );
+};
+
+window.removeRelationship = function(relId) {
+  closeAllModals();
+  // Optimistic remove
+  AppState.relationships = AppState.relationships.filter(function(r) { return r.id !== relId; });
+  renderPeopleView();
+
+  serverCall('Rel_remove', relId)
+    .then(function() {
+      showToast('Relationship removed.', 'success');
+    })
+    .catch(function() {
+      serverCall('App_getInitialData').then(function(result) {
+        var data = result.data;
+        AppState.people = new Map();
+        (data.people || []).forEach(function(p) { AppState.people.set(p.id, p); });
+        AppState.relationships = data.relationships || [];
+        renderPeopleView();
+      });
+    });
+};
+
+// =============================================================================
+// AVATAR HELPERS  (use Roots design tokens directly)
+// =============================================================================
+
+function _avatarRoots(person, sizeClass) {
+  var genderClass = person.gender === 'male'   ? 'male'
+                  : person.gender === 'female' ? 'female'
+                  : '';
+  return (
+    '<div class="avatar-roots ' + genderClass + ' ' + sizeClass + '">' +
+      escapeHtml(getInitials(person.fullName)) +
+    '</div>'
+  );
+}
+
+function _avatarRootsHero(person) {
+  // Extra-large avatar styled for the dark hero area
+  var genderClass = person.gender === 'male'   ? 'male'
+                  : person.gender === 'female' ? 'female'
+                  : '';
+  return (
+    '<div class="avatar-roots ' + genderClass + ' avatar-xl" ' +
+      'style="border:3px solid rgba(200,151,58,0.45);box-shadow:0 0 0 4px rgba(200,151,58,0.12);">' +
+      escapeHtml(getInitials(person.fullName)) +
+    '</div>'
+  );
+}
+
+// =============================================================================
+// SIBLINGS HELPER
+// =============================================================================
+
+window.getSiblingsForPerson = function(personId) {
+  var parentIds = AppState.relationships
+    .filter(function(r) { return r.type === 'parent_child' && r.personId2 === personId; })
+    .map(function(r) { return r.personId1; });
+
+  if (parentIds.length === 0) return [];
+
+  var siblingIds = [];
+  AppState.relationships.forEach(function(r) {
+    if (r.type === 'parent_child' &&
+        parentIds.indexOf(r.personId1) !== -1 &&
+        r.personId2 !== personId &&
+        siblingIds.indexOf(r.personId2) === -1) {
+      siblingIds.push(r.personId2);
+    }
+  });
+
+  return siblingIds
+    .map(function(id) { return getPersonById(id); })
+    .filter(Boolean)
+    .map(function(p) { return { person: p, rel: null }; });
+};
+
+// =============================================================================
+// EDIT PANEL (SLIDE-OVER from right)
+// =============================================================================
+
+window.openEditPanel = function(personOrNull) {
+  AppState.set('editingPerson', personOrNull);
+  AppState.set('showEditPanel', true);
+  renderEditPanel();
+};
+
+window.closeEditPanel = function() {
+  AppState.set('showEditPanel', false);
+  AppState.set('editingPerson', null);
+  renderEditPanel();
+};
+
+window.renderEditPanel = function() {
+  var panel    = document.getElementById('edit-panel');
+  var backdrop = document.getElementById('edit-panel-overlay');
+  if (!panel) return;
+
+  if (!AppState.showEditPanel) {
+    panel.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('open');
+    return;
+  }
+
+  if (backdrop) backdrop.classList.add('open');
+  panel.classList.add('open');
+
+  var person = AppState.editingPerson;
+  var isNew  = !person;
+  var title  = isNew ? 'Add Person' : 'Edit Person';
+  var tags   = person && person.tags ? person.tags.join(', ') : '';
+
+  var isLiving = isNew ? true : (person.isLiving !== false);
+
+  panel.innerHTML =
+    '<div style="display:flex;flex-direction:column;height:100%;">' +
+
+    // Panel header
+    '<div style="display:flex;align-items:center;justify-content:space-between;' +
+      'padding:20px 24px;border-bottom:1px solid var(--parchment);background:var(--bark);">' +
+      '<div>' +
+        '<h2 style="font-family:\'Cormorant Garamond\',serif;font-size:20px;font-weight:500;' +
+          'color:var(--gold-light);margin:0;">' + escapeHtml(title) + '</h2>' +
+        (person
+          ? '<p style="font-size:11px;color:rgba(255,255,255,0.4);margin:2px 0 0;">' +
+              escapeHtml(person.fullName) + '</p>'
+          : '') +
+      '</div>' +
+      '<button onclick="closeEditPanel()" class="icon-btn" ' +
+        'style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);color:rgba(255,255,255,0.6);">' +
+        Icons.close +
+      '</button>' +
+    '</div>' +
+
+    // Scrollable form body
+    '<div class="custom-scrollbar" style="flex:1;overflow-y:auto;padding:22px 24px;background:var(--cream);">' +
+
+      _epField('fullName', 'Full Name', 'text', person ? person.fullName : '', true,
+        'placeholder="e.g. Venkata Subrahmanyam Sharma"') +
+
+      _epField('preferredName', 'Preferred / Nickname', 'text', person ? (person.preferredName || '') : '',
+        false, 'placeholder="Known as…"') +
+
+      // Gender
+      '<div style="margin-bottom:18px;">' +
+        '<label class="field-label-roots" for="ep-gender">Gender</label>' +
+        '<select id="ep-gender" class="field-input-roots">' +
+          _epOption('unknown', 'Unknown / Unspecified', person ? person.gender : 'unknown') +
+          _epOption('male',    'Male',                  person ? person.gender : '') +
+          _epOption('female',  'Female',                person ? person.gender : '') +
+          _epOption('other',   'Other',                 person ? person.gender : '') +
+        '</select>' +
+      '</div>' +
+
+      _epField('dateOfBirth', 'Date of Birth', 'date', person ? (person.dateOfBirth || '') : '', false, '') +
+
+      // Living toggle
+      '<div style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;' +
+        'padding:12px 14px;background:white;border:1.5px solid rgba(44,26,14,0.10);border-radius:12px;">' +
+        '<div>' +
+          '<p style="font-size:13px;font-weight:500;color:var(--text-primary);margin:0;">Still Living</p>' +
+          '<p style="font-size:11px;color:var(--text-muted);margin:2px 0 0;">Toggle off to record date of death</p>' +
+        '</div>' +
+        '<button type="button" id="ep-living-toggle" onclick="toggleLiving()" ' +
+          'style="position:relative;width:44px;height:24px;border-radius:40px;border:none;cursor:pointer;' +
+          'transition:background 0.2s;background:' + (isLiving ? 'var(--gold)' : 'rgba(44,26,14,0.15)') + ';" ' +
+          'aria-label="Toggle living status">' +
+          '<span id="ep-living-knob" style="position:absolute;top:3px;width:18px;height:18px;border-radius:50%;' +
+            'background:white;box-shadow:0 1px 4px rgba(0,0,0,0.2);transition:left 0.2s;' +
+            'left:' + (isLiving ? '23px' : '3px') + ';"></span>' +
+        '</button>' +
+      '</div>' +
+
+      // Date of death (hidden when living)
+      '<div id="ep-death-row" style="' + (isLiving ? 'display:none;' : '') + 'margin-bottom:18px;">' +
+        '<label class="field-label-roots" for="ep-dateOfDeath">Date of Death</label>' +
+        '<input type="date" id="ep-dateOfDeath" class="field-input-roots" ' +
+          'value="' + escapeHtml(person ? (person.dateOfDeath || '') : '') + '">' +
+      '</div>' +
+
+      _epField('placeOfBirth', 'Place of Birth', 'text', person ? (person.placeOfBirth || '') : '',
+        false, 'placeholder="City, Region, Country"') +
+
+      // Notes
+      '<div style="margin-bottom:18px;">' +
+        '<label class="field-label-roots" for="ep-notes">Notes</label>' +
+        '<textarea id="ep-notes" rows="4" class="field-input-roots" ' +
+          'placeholder="Additional notes, stories, or context…" ' +
+          'style="resize:vertical;">' +
+          escapeHtml(person ? (person.notes || '') : '') +
+        '</textarea>' +
+      '</div>' +
+
+      // Tags
+      '<div style="margin-bottom:8px;">' +
+        '<label class="field-label-roots" for="ep-tags-input">' +
+          'Tags <span style="font-weight:400;text-transform:none;letter-spacing:0;">(comma-separated)</span>' +
+        '</label>' +
+        '<input id="ep-tags-input" type="text" class="field-input-roots" ' +
+          'value="' + escapeHtml(tags) + '" ' +
+          'placeholder="e.g. immigrant, veteran, musician" ' +
+          'oninput="renderTagPills()">' +
+        '<div id="ep-tag-pills" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;"></div>' +
+      '</div>' +
+
+    '</div>' + // end form body
+
+    // Footer
+    '<div style="display:flex;gap:10px;padding:16px 24px;' +
+      'border-top:1px solid var(--parchment);background:white;">' +
+      '<button id="ep-save-btn" onclick="savePersonFromPanel()" class="btn-gold" ' +
+        'style="flex:1;justify-content:center;">Save</button>' +
+      '<button onclick="closeEditPanel()" class="btn-outline" style="flex:1;justify-content:center;">Cancel</button>' +
+    '</div>' +
+
+  '</div>';
+
+  renderTagPills();
+};
+
+function _epField(id, label, type, value, required, extraAttrs) {
+  return (
+    '<div style="margin-bottom:18px;">' +
+      '<label class="field-label-roots" for="ep-' + id + '">' +
+        escapeHtml(label) +
+        (required ? ' <span style="color:var(--rust);">*</span>' : '') +
+      '</label>' +
+      '<input type="' + type + '" id="ep-' + id + '" class="field-input-roots" ' +
+        'value="' + escapeHtml(String(value || '')) + '" ' +
+        (required ? 'required ' : '') +
+        (extraAttrs || '') + '>' +
+    '</div>'
+  );
+}
+
+function _epOption(value, label, current) {
+  return '<option value="' + value + '"' + (current === value ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
+}
+
+window.toggleLiving = function() {
+  var toggle   = document.getElementById('ep-living-toggle');
+  var knob     = document.getElementById('ep-living-knob');
+  var deathRow = document.getElementById('ep-death-row');
+  if (!toggle) return;
+
+  var isOn = toggle.style.background === 'var(--gold)' || toggle.style.background.indexOf('var(--gold)') !== -1;
+
+  // Detect by knob position as more reliable
+  isOn = knob.style.left === '23px';
+
+  if (isOn) {
+    // Turn OFF (deceased)
+    toggle.style.background = 'rgba(44,26,14,0.15)';
+    knob.style.left = '3px';
+    if (deathRow) deathRow.style.display = '';
+  } else {
+    // Turn ON (living)
+    toggle.style.background = 'var(--gold)';
+    knob.style.left = '23px';
+    if (deathRow) deathRow.style.display = 'none';
+    var deathInput = document.getElementById('ep-dateOfDeath');
+    if (deathInput) deathInput.value = '';
+  }
+};
+
+window.renderTagPills = function() {
+  var input          = document.getElementById('ep-tags-input');
+  var pillsContainer = document.getElementById('ep-tag-pills');
+  if (!input || !pillsContainer) return;
+  var tags = input.value.split(',').map(function(t) { return t.trim(); }).filter(Boolean);
+  pillsContainer.innerHTML = tags.map(function(t) {
+    return '<span class="tag-chip gold">' + escapeHtml(t) + '</span>';
+  }).join('');
+};
+
+window.savePersonFromPanel = function() {
+  var saveBtn  = document.getElementById('ep-save-btn');
+  var fullName = ((document.getElementById('ep-fullName') || {}).value || '').trim();
+
+  if (!fullName) {
+    showToast('Full name is required.', 'error');
+    var input = document.getElementById('ep-fullName');
+    if (input) { input.focus(); input.style.borderColor = 'var(--rust)'; }
+    return;
+  }
+
+  var knob     = document.getElementById('ep-living-knob');
+  var isLiving = knob ? knob.style.left === '23px' : true;
+
+  var tagsInput = document.getElementById('ep-tags-input');
+  var tags = tagsInput
+    ? tagsInput.value.split(',').map(function(t) { return t.trim(); }).filter(Boolean)
+    : [];
+
+  var personData = {
+    fullName:     fullName,
+    preferredName: (document.getElementById('ep-preferredName') || {}).value || '',
+    gender:       (document.getElementById('ep-gender')          || {}).value || 'unknown',
+    dateOfBirth:  (document.getElementById('ep-dateOfBirth')     || {}).value || null,
+    isLiving:     isLiving,
+    dateOfDeath:  isLiving ? null : ((document.getElementById('ep-dateOfDeath') || {}).value || null),
+    placeOfBirth: (document.getElementById('ep-placeOfBirth')    || {}).value || '',
+    notes:        (document.getElementById('ep-notes')           || {}).value || '',
+    tags:         tags
+  };
+
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving\u2026'; }
+
+  var editingPerson = AppState.editingPerson;
+  var isNew         = !editingPerson;
+
+  if (isNew) {
+    var tempId     = 'temp_' + Date.now();
+    var tempPerson = Object.assign(
+      { id: tempId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isDeleted: false },
+      personData
+    );
+    AppState.people.set(tempId, tempPerson);
+    closeEditPanel();
+    renderPeopleView();
+
+    serverCall('People_add', personData)
+      .then(function(result) {
+        AppState.people.delete(tempId);
+        AppState.people.set(result.data.id, result.data);
+        showToast(escapeHtml(result.data.fullName) + ' added successfully.', 'success');
+        renderPeopleView();
+      })
+      .catch(function() {
+        AppState.people.delete(tempId);
+        renderPeopleView();
+      });
+
+  } else {
+    var originalPerson = Object.assign({}, editingPerson);
+    var updatedPerson  = Object.assign({}, editingPerson, personData, { updatedAt: new Date().toISOString() });
+    AppState.people.set(editingPerson.id, updatedPerson);
+    closeEditPanel();
+    renderPeopleView();
+
+    serverCall('People_update', editingPerson.id, personData)
+      .then(function(result) {
+        AppState.people.set(result.data.id, result.data);
+        showToast(escapeHtml(result.data.fullName) + ' updated successfully.', 'success');
+        renderPeopleView();
+      })
+      .catch(function() {
+        AppState.people.set(editingPerson.id, originalPerson);
+        renderPeopleView();
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
+      });
+  }
+};
+
+// =============================================================================
+// RELATIONSHIP MODAL (centered, Roots style)
+// =============================================================================
+
+window.openRelModal = function(personId) {
+  _relModalPersonId = personId;
+  AppState.set('showRelModal', true);
+  renderRelModal();
+};
+
+window.closeRelModal = function() {
+  AppState.set('showRelModal', false);
+  _relModalPersonId = null;
+  _relModalPicker   = null;
+  renderRelModal();
+};
+
+window.renderRelModal = function() {
+  var overlay = document.getElementById('rel-modal-overlay');
+  var modal   = document.getElementById('rel-modal');
+  if (!overlay || !modal) return;
+
+  if (!AppState.showRelModal) {
+    overlay.classList.remove('open');
+    modal.style.display = 'none';
+    return;
+  }
+
+  overlay.classList.add('open');
+  modal.style.display = 'flex';
+
+  var person = getPersonById(_relModalPersonId);
+  if (!person) { closeRelModal(); return; }
+
+  modal.innerHTML =
+    '<div class="modal-panel-roots" style="width:100%;max-width:460px;">' +
+
+    // Header
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;">' +
+      '<div>' +
+        '<h2 class="section-title" style="font-size:20px;margin:0 0 2px;">Add Relationship</h2>' +
+        '<p style="font-size:12px;color:var(--text-muted);margin:0;">For ' + escapeHtml(person.fullName) + '</p>' +
+      '</div>' +
+      '<button onclick="closeRelModal()" class="icon-btn">' + Icons.close + '</button>' +
+    '</div>' +
+
+    // Fixed person chip
+    '<div style="margin-bottom:20px;">' +
+      '<label class="field-label-roots">Person</label>' +
+      '<div style="display:inline-flex;align-items:center;gap:10px;' +
+        'padding:8px 14px;background:var(--parchment);border-radius:40px;">' +
+        _avatarRoots(person, 'avatar-sm') +
+        '<span style="font-size:13px;font-weight:600;color:var(--bark);">' + escapeHtml(person.fullName) + '</span>' +
+      '</div>' +
+    '</div>' +
+
+    // Relationship type
+    '<div style="margin-bottom:18px;">' +
+      '<label class="field-label-roots" for="rel-type">Relationship Type <span style="color:var(--rust);">*</span></label>' +
+      '<select id="rel-type" class="field-input-roots" onchange="onRelTypeChange()">' +
+        '<option value="">Select type\u2026</option>' +
+        '<option value="parent_of">Is parent of\u2026</option>' +
+        '<option value="child_of">Is child of\u2026</option>' +
+        '<option value="spouse_of">Is spouse / partner of\u2026</option>' +
+      '</select>' +
+    '</div>' +
+
+    // Subtype (conditional)
+    '<div id="rel-subtype-row" style="display:none;margin-bottom:18px;">' +
+      '<label class="field-label-roots" for="rel-subtype">Subtype</label>' +
+      '<select id="rel-subtype" class="field-input-roots"></select>' +
+    '</div>' +
+
+    // Person picker
+    '<div style="margin-bottom:18px;">' +
+      '<label class="field-label-roots">Related To <span style="color:var(--rust);">*</span></label>' +
+      '<div id="rel-person-picker"></div>' +
+    '</div>' +
+
+    // Status row (spouse only)
+    '<div id="rel-status-row" style="display:none;margin-bottom:18px;">' +
+      '<label class="field-label-roots" for="rel-status">Status</label>' +
+      '<select id="rel-status" class="field-input-roots">' +
+        '<option value="active">Active / Current</option>' +
+        '<option value="divorced">Divorced</option>' +
+        '<option value="separated">Separated</option>' +
+        '<option value="widowed">Widowed</option>' +
+      '</select>' +
+    '</div>' +
+
+    // Date range
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px;">' +
+      '<div>' +
+        '<label class="field-label-roots" for="rel-start-date">Start Date</label>' +
+        '<input type="date" id="rel-start-date" class="field-input-roots">' +
+      '</div>' +
+      '<div>' +
+        '<label class="field-label-roots" for="rel-end-date">End Date</label>' +
+        '<input type="date" id="rel-end-date" class="field-input-roots">' +
+      '</div>' +
+    '</div>' +
+
+    // Footer
+    '<div style="display:flex;gap:10px;">' +
+      '<button id="rel-save-btn" onclick="saveRelationship()" class="btn-gold" ' +
+        'style="flex:1;justify-content:center;">Add Relationship</button>' +
+      '<button onclick="closeRelModal()" class="btn-outline" style="flex:1;justify-content:center;">Cancel</button>' +
+    '</div>' +
+
+    '</div>';
+
+  // Init person picker (exclude focal person)
+  _relModalPicker = createPersonPicker('rel-person-picker', {
+    excludeIds:  [_relModalPersonId],
+    placeholder: 'Search for a person\u2026'
+  });
+};
+
+window.onRelTypeChange = function() {
+  var typeSelect   = document.getElementById('rel-type');
+  var subtypeRow   = document.getElementById('rel-subtype-row');
+  var subtypeSelect = document.getElementById('rel-subtype');
+  var statusRow    = document.getElementById('rel-status-row');
+  if (!typeSelect) return;
+
+  var val = typeSelect.value;
+
+  if (!val) {
+    subtypeRow.style.display  = 'none';
+    statusRow.style.display   = 'none';
+    return;
+  }
+
+  if (val === 'parent_of' || val === 'child_of') {
+    subtypeRow.style.display = '';
+    statusRow.style.display  = 'none';
+    subtypeSelect.innerHTML  =
+      '<option value="biological">Biological</option>' +
+      '<option value="adoptive">Adoptive</option>' +
+      '<option value="step">Step</option>' +
+      '<option value="guardian">Guardian</option>';
+  } else if (val === 'spouse_of') {
+    subtypeRow.style.display = '';
+    statusRow.style.display  = '';
+    subtypeSelect.innerHTML  =
+      '<option value="marriage">Marriage</option>' +
+      '<option value="partnership">Partnership / Domestic</option>';
+  }
+};
+
+window.saveRelationship = function() {
+  var typeSelect    = document.getElementById('rel-type');
+  var subtypeSelect = document.getElementById('rel-subtype');
+  var statusSelect  = document.getElementById('rel-status');
+  var saveBtn       = document.getElementById('rel-save-btn');
+
+  var uiType         = typeSelect    ? typeSelect.value    : '';
+  var subtype        = subtypeSelect ? subtypeSelect.value : 'biological';
+  var status         = statusSelect  ? statusSelect.value  : 'active';
+  var relatedPersonId = _relModalPicker ? _relModalPicker.getValue() : null;
+  var startDate      = (document.getElementById('rel-start-date') || {}).value || null;
+  var endDate        = (document.getElementById('rel-end-date')   || {}).value || null;
+
+  if (!uiType)          { showToast('Please select a relationship type.', 'error');   return; }
+  if (!relatedPersonId) { showToast('Please select the related person.', 'error');    return; }
+
+  var relData = { subtype: subtype, status: status, startDate: startDate, endDate: endDate };
+
+  if (uiType === 'parent_of') {
+    relData.type      = 'parent_child';
+    relData.personId1 = _relModalPersonId; // focal is parent
+    relData.personId2 = relatedPersonId;   // related is child
+  } else if (uiType === 'child_of') {
+    relData.type      = 'parent_child';
+    relData.personId1 = relatedPersonId;   // related is parent
+    relData.personId2 = _relModalPersonId; // focal is child
+  } else if (uiType === 'spouse_of') {
+    relData.type      = 'spouse';
+    relData.personId1 = _relModalPersonId;
+    relData.personId2 = relatedPersonId;
+  }
+
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving\u2026'; }
+
+  serverCall('Rel_add', relData)
+    .then(function(result) {
+      AppState.relationships.push(result.data);
+      closeRelModal();
+      showToast('Relationship added.', 'success');
+      renderPeopleView();
+    })
+    .catch(function() {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Add Relationship'; }
+    });
+};
+
+// =============================================================================
+// DOM CONTAINERS — injected once into the host page at load time
+// The edit-panel and rel-modal containers live outside #view-people so they
+// can overlay the entire viewport.  renderEditPanel() / renderRelModal() fill
+// their innerHTML each time they open.
+// =============================================================================
+
+(function _injectContainers() {
+  // Only inject once
+  if (document.getElementById('edit-panel')) return;
+
+  // --- Slideover backdrop ---
+  var backdrop = document.createElement('div');
+  backdrop.id        = 'edit-panel-overlay';
+  backdrop.className = 'slideover-backdrop';
+  backdrop.setAttribute('onclick', 'closeEditPanel()');
+  document.body.appendChild(backdrop);
+
+  // --- Slideover panel ---
+  var panel = document.createElement('div');
+  panel.id        = 'edit-panel';
+  panel.className = 'slideover';
+  document.body.appendChild(panel);
+
+  // --- Relationship modal overlay ---
+  var relOverlay = document.createElement('div');
+  relOverlay.id        = 'rel-modal-overlay';
+  relOverlay.className = 'slideover-backdrop'; // reuses same dimmer style
+  relOverlay.setAttribute('onclick', 'closeRelModal()');
+  document.body.appendChild(relOverlay);
+
+  // --- Relationship modal panel (centered) ---
+  var relModal = document.createElement('div');
+  relModal.id = 'rel-modal';
+  relModal.style.cssText =
+    'display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;padding:20px;';
+  document.body.appendChild(relModal);
+}());
+</script>

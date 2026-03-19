@@ -1,0 +1,597 @@
+<script>
+/**
+ * TreeView - Interactive family tree visualization using Cytoscape.js
+ * Warm "Roots" heritage design — bark, gold, moss, rust, parchment palette
+ */
+
+(function() {
+  'use strict';
+
+  // ── Module state ──────────────────────────────────────────────────────────
+  var _cy             = null;
+  var _centerPersonId = null;
+  var _depth          = 5;
+  var _layout         = 'hierarchy';
+  var _centerPickerApi = null;
+
+  // ── Warm heritage color palette ───────────────────────────────────────────
+  var C = {
+    maleBorder:    '#5A7AC8',
+    maleBg:        'rgba(90,122,200,0.06)',
+    femaleBorder:  '#A0442A',
+    femaleBg:      'rgba(160,68,42,0.04)',
+    unknownBorder: '#9E8472',
+    unknownBg:     'rgba(158,132,114,0.04)',
+    centerBorder:  '#C8973A',
+    centerBg:      'rgba(200,151,58,0.10)',
+    selectedGlow:  '#C8973A',
+    parentEdge:    '#C8973A',
+    spouseEdge:    '#A0442A',
+    nodeFontColor: '#1C1008',
+    nodeSubColor:  '#9E8472'
+  };
+
+  // ── Public entry points ───────────────────────────────────────────────────
+  window.initTreeView    = function() { renderTreeView(); };
+  window.renderTreeView  = function() { _render(); };
+
+  function _render() {
+    var container = document.getElementById('view-tree');
+    if (!container) return;
+
+    if (getPeopleArray().length === 0) {
+      container.innerHTML = renderEmptyState(
+        'No family members yet',
+        'Add your first family member to begin exploring the tree.',
+        'Add First Person',
+        "navigateTo('people')"
+      );
+      return;
+    }
+
+    _depth  = AppState.treeDepth  || 5;
+    _layout = AppState.treeLayout || 'hierarchy';
+    if (!_centerPersonId) {
+      _centerPersonId = AppState.treeRootPersonId || _pickDefaultCenter();
+    }
+
+    container.innerHTML = _buildShell();
+    _initCenterPicker();
+    _attachControls();
+    setTimeout(function() { _buildGraph(); }, 60);
+  }
+
+  // ── Default center: person with most connections ──────────────────────────
+  function _pickDefaultCenter() {
+    var people = getPeopleArray();
+    if (!people.length) return null;
+    var counts = {};
+    AppState.relationships.forEach(function(r) {
+      counts[r.personId1] = (counts[r.personId1] || 0) + 1;
+      counts[r.personId2] = (counts[r.personId2] || 0) + 1;
+    });
+    var best = people[0], bestN = counts[best.id] || 0;
+    people.forEach(function(p) {
+      var n = counts[p.id] || 0;
+      if (n > bestN) { best = p; bestN = n; }
+    });
+    return best.id;
+  }
+
+  // ── Shell HTML ────────────────────────────────────────────────────────────
+  function _buildShell() {
+    var isH = (_layout === 'hierarchy');
+    var btnBase = 'display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:40px;font-size:12px;font-weight:600;font-family:\'DM Sans\',sans-serif;cursor:pointer;transition:all 0.2s;border:1.5px solid;';
+    var btnActive   = btnBase + 'background:#2C1A0E;color:#E8B85A;border-color:#2C1A0E;';
+    var btnInactive = btnBase + 'background:transparent;color:#6B4F3A;border-color:rgba(44,26,14,0.15);';
+
+    return (
+      // ── Outer wrapper ──
+      '<div style="display:flex;flex-direction:column;height:calc(100vh - 60px);">' +
+
+        // ── Controls toolbar ──
+        '<div class="card" style="border-radius:0;border-left:none;border-right:none;border-top:none;' +
+             'padding:12px 20px;flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;' +
+             'box-shadow:0 2px 12px rgba(44,26,14,0.06);">' +
+
+          // Center-on picker
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#9E8472;">Center on</span>' +
+            '<div id="tree-center-picker" style="width:200px;"></div>' +
+          '</div>' +
+
+          // Divider
+          '<div style="width:1px;height:28px;background:rgba(44,26,14,0.10);flex-shrink:0;"></div>' +
+
+          // Layout toggle
+          '<div style="display:inline-flex;border-radius:40px;overflow:hidden;border:1.5px solid rgba(44,26,14,0.12);">' +
+            '<button id="btn-lh" onclick="setTreeLayout(\'hierarchy\')" style="' + (isH ? btnActive : btnInactive) + 'border-radius:40px 0 0 40px;border-right:none;">⬜ Hierarchy</button>' +
+            '<button id="btn-lg" onclick="setTreeLayout(\'graph\')"     style="' + (!isH ? btnActive : btnInactive) + 'border-radius:0 40px 40px 0;border-left:1px solid rgba(44,26,14,0.12);">⬡ Graph</button>' +
+          '</div>' +
+
+          // Divider
+          '<div style="width:1px;height:28px;background:rgba(44,26,14,0.10);flex-shrink:0;"></div>' +
+
+          // Zoom controls
+          '<div style="display:inline-flex;align-items:center;gap:4px;">' +
+            '<button onclick="treeZoomIn()"  class="btn-outline" style="padding:6px 12px;border-radius:40px;font-size:13px;" title="Zoom in">+</button>' +
+            '<button onclick="treeZoomOut()" class="btn-outline" style="padding:6px 12px;border-radius:40px;font-size:13px;" title="Zoom out">−</button>' +
+            '<button onclick="treeFitAll()"  class="btn-outline" style="padding:6px 14px;border-radius:40px;font-size:12px;font-weight:600;">Fit All</button>' +
+          '</div>' +
+
+          // Divider
+          '<div style="width:1px;height:28px;background:rgba(44,26,14,0.10);flex-shrink:0;"></div>' +
+
+          // Depth slider
+          '<div style="display:flex;align-items:center;gap:8px;">' +
+            '<span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#9E8472;">' +
+              'Depth <strong id="depth-val" style="color:#2C1A0E;">' + _depth + '</strong>' +
+            '</span>' +
+            '<input type="range" id="tree-depth" min="1" max="8" value="' + _depth + '" ' +
+              'style="width:80px;accent-color:#C8973A;">' +
+          '</div>' +
+
+        '</div>' +
+
+        // ── Canvas area ──
+        '<div style="flex:1;position:relative;overflow:hidden;">' +
+
+          // Cytoscape container with grid bg
+          '<div id="cy" style="width:100%;height:100%;' +
+            'background-color:#FAF6F0;' +
+            'background-image:' +
+              'linear-gradient(rgba(44,26,14,0.04) 1px, transparent 1px),' +
+              'linear-gradient(90deg, rgba(44,26,14,0.04) 1px, transparent 1px);' +
+            'background-size:32px 32px;"></div>' +
+
+          // Legend overlay
+          '<div style="position:absolute;bottom:16px;right:16px;' +
+               'background:rgba(255,255,255,0.93);backdrop-filter:blur(8px);' +
+               'border:1px solid rgba(44,26,14,0.08);border-radius:12px;padding:10px 14px;' +
+               'box-shadow:0 4px 20px rgba(44,26,14,0.10);font-size:11px;font-family:\'DM Sans\',sans-serif;">' +
+            '<div style="font-size:10px;font-weight:600;letter-spacing:0.10em;text-transform:uppercase;color:#9E8472;margin-bottom:7px;">Legend</div>' +
+            '<div style="display:flex;flex-direction:column;gap:5px;">' +
+              '<div style="display:flex;align-items:center;gap:7px;">' +
+                '<span style="width:14px;height:14px;border-radius:3px;border:2.5px solid #5A7AC8;background:rgba(90,122,200,0.10);display:inline-block;flex-shrink:0;"></span>' +
+                '<span style="color:#4A2C1A;">Male</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:7px;">' +
+                '<span style="width:14px;height:14px;border-radius:3px;border:2.5px solid #A0442A;background:rgba(160,68,42,0.08);display:inline-block;flex-shrink:0;"></span>' +
+                '<span style="color:#4A2C1A;">Female</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:7px;">' +
+                '<span style="width:14px;height:14px;border-radius:3px;border:2.5px solid #C8973A;background:rgba(200,151,58,0.12);display:inline-block;flex-shrink:0;"></span>' +
+                '<span style="color:#4A2C1A;">Selected</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:7px;margin-top:3px;">' +
+                '<span style="width:20px;height:2px;background:#C8973A;display:inline-block;flex-shrink:0;border-radius:1px;opacity:0.7;"></span>' +
+                '<span style="color:#4A2C1A;">Parent–Child</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:7px;">' +
+                '<span style="width:20px;height:2px;background:#A0442A;display:inline-block;flex-shrink:0;border-radius:1px;' +
+                  'background-image:repeating-linear-gradient(90deg,#A0442A 0,#A0442A 4px,transparent 4px,transparent 7px);' +
+                  'background-color:transparent;height:2px;"></span>' +
+                '<span style="color:#4A2C1A;">Spouse</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+        '</div>' +
+
+        // ── Tooltip (hidden by default) ──
+        '<div id="tree-tooltip" style="display:none;position:fixed;z-index:200;width:288px;' +
+          'background:#2C1A0E;border-radius:16px;' +
+          'box-shadow:0 16px 56px rgba(44,26,14,0.35),0 4px 16px rgba(44,26,14,0.2);' +
+          'overflow:hidden;">' +
+          '<div style="height:3px;background:linear-gradient(90deg,#C8973A,#E8B85A);"></div>' +
+          '<div style="padding:16px;" id="tree-tooltip-inner"></div>' +
+        '</div>' +
+
+      '</div>'
+    );
+  }
+
+  // ── Center picker init ────────────────────────────────────────────────────
+  function _initCenterPicker() {
+    _centerPickerApi = createPersonPicker('tree-center-picker', {
+      placeholder: 'Search person…',
+      onSelect: function(pid) {
+        _centerPersonId = pid;
+        AppState.treeRootPersonId = pid;
+        _buildGraph();
+      }
+    });
+    if (_centerPersonId && _centerPickerApi) {
+      _centerPickerApi.setValue(_centerPersonId);
+    }
+  }
+
+  // ── Slider / controls binding ─────────────────────────────────────────────
+  function _attachControls() {
+    var slider = document.getElementById('tree-depth');
+    var label  = document.getElementById('depth-val');
+    if (slider) {
+      slider.addEventListener('input', function() {
+        _depth = parseInt(slider.value, 10);
+        if (label) label.textContent = _depth;
+        AppState.treeDepth = _depth;
+        _buildGraph();
+      });
+    }
+  }
+
+  // ── Graph construction ────────────────────────────────────────────────────
+  function _buildGraph() {
+    var cyEl = document.getElementById('cy');
+    if (!cyEl) return;
+
+    if (typeof cytoscape === 'undefined') {
+      cyEl.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:center;height:100%;' +
+        'color:#9E8472;font-family:DM Sans,sans-serif;">Loading Cytoscape…</div>';
+      return;
+    }
+
+    var visibleIds = _getVisibleIds(_centerPersonId, _depth);
+    var elements   = [];
+
+    // ── Nodes ──
+    visibleIds.forEach(function(id) {
+      var p = getPersonById(id);
+      if (!p) return;
+      var isMale    = p.gender === 'male';
+      var isFemale  = p.gender === 'female';
+      var isCenter  = (id === _centerPersonId);
+      var isDeceased = (p.isLiving === false || !!p.dateOfDeath);
+
+      var borderColor = isCenter  ? C.centerBorder  :
+                        isMale    ? C.maleBorder     :
+                        isFemale  ? C.femaleBorder   : C.unknownBorder;
+      var bgColor     = isCenter  ? C.centerBg       :
+                        isMale    ? C.maleBg          :
+                        isFemale  ? C.femaleBg        : C.unknownBg;
+      var borderW     = isCenter  ? 4 : 2.5;
+
+      var genderSym   = isMale ? ' ♂' : isFemale ? ' ♀' : '';
+      var yearStr     = '';
+      if (p.dateOfBirth) {
+        yearStr = 'b.' + p.dateOfBirth.substring(0, 4);
+        if (p.dateOfDeath) yearStr += '  d.' + p.dateOfDeath.substring(0, 4);
+      }
+      // Two-line label: name line then year+gender line
+      var nameLine = (p.fullName || '').trim();
+      var subLine  = (yearStr + genderSym).trim();
+      var label    = subLine ? nameLine + '\n' + subLine : nameLine;
+
+      elements.push({
+        group: 'nodes',
+        data: {
+          id:          id,
+          label:       label,
+          borderColor: borderColor,
+          bgColor:     bgColor,
+          borderW:     borderW,
+          opacity:     isDeceased ? 0.68 : 1
+        }
+      });
+    });
+
+    // ── Edges ──
+    var seen = {};
+    AppState.relationships.forEach(function(r) {
+      if (visibleIds.indexOf(r.personId1) === -1) return;
+      if (visibleIds.indexOf(r.personId2) === -1) return;
+      var key = [r.personId1, r.personId2].sort().join('-');
+      if (seen[key]) return;
+      seen[key] = true;
+      var isSpouse = (r.type === 'spouse');
+      elements.push({
+        group: 'edges',
+        data: {
+          id:     'e_' + r.id,
+          source: r.personId1,
+          target: r.personId2
+        },
+        classes: isSpouse ? 'spouse' : 'parent'
+      });
+    });
+
+    if (_cy) { _cy.destroy(); _cy = null; }
+
+    _cy = cytoscape({
+      container:           cyEl,
+      elements:            elements,
+      style:               _getCyStyle(),
+      layout:              _getLayout(),
+      wheelSensitivity:    0.25,
+      minZoom:             0.06,
+      maxZoom:             3,
+      boxSelectionEnabled: false
+    });
+
+    _cy.on('tap', 'node', function(e) { _showTooltip(e.target, e.renderedPosition); });
+    _cy.on('dbltap', 'node', function(e) { recenterTreeOn(e.target.id()); });
+    _cy.on('tap', function(e) { if (e.target === _cy) hideTreeTooltip(); });
+  }
+
+  // ── BFS to collect visible node ids ──────────────────────────────────────
+  function _getVisibleIds(centerId, depth) {
+    if (!centerId) return getPeopleArray().map(function(p) { return p.id; });
+    var visited = {};
+    var queue   = [{ id: centerId, d: 0 }];
+    visited[centerId] = true;
+    while (queue.length) {
+      var item = queue.shift();
+      if (item.d >= depth) continue;
+      AppState.relationships.forEach(function(r) {
+        var nb = null;
+        if (r.personId1 === item.id) nb = r.personId2;
+        else if (r.personId2 === item.id) nb = r.personId1;
+        if (nb && !visited[nb] && getPersonById(nb)) {
+          visited[nb] = true;
+          queue.push({ id: nb, d: item.d + 1 });
+        }
+      });
+    }
+    return Object.keys(visited);
+  }
+
+  // ── Layout config ─────────────────────────────────────────────────────────
+  function _getLayout() {
+    if (_layout === 'hierarchy') {
+      return {
+        name:             'dagre',
+        rankDir:          'TB',
+        nodeSep:          50,
+        edgeSep:          20,
+        rankSep:          110,
+        padding:          48,
+        animate:          true,
+        animationDuration: 450,
+        fit:              true
+      };
+    }
+    return {
+      name:              'cose',
+      idealEdgeLength:   function() { return 200; },
+      nodeOverlap:       24,
+      padding:           48,
+      nodeRepulsion:     function() { return 900000; },
+      gravity:           40,
+      numIter:           1500,
+      animate:           true,
+      animationDuration: 700,
+      fit:               true
+    };
+  }
+
+  // ── Cytoscape style sheet ─────────────────────────────────────────────────
+  function _getCyStyle() {
+    return [
+      // Base node
+      {
+        selector: 'node',
+        style: {
+          'shape':             'round-rectangle',
+          'width':             200,
+          'height':            80,
+          'background-color':  'data(bgColor)',
+          'border-width':      'data(borderW)',
+          'border-color':      'data(borderColor)',
+          'border-opacity':    1,
+          'opacity':           'data(opacity)',
+          'label':             'data(label)',
+          'text-valign':       'center',
+          'text-halign':       'center',
+          'font-size':         '13px',
+          'font-weight':       600,
+          'font-family':       '"DM Sans", sans-serif',
+          'color':             C.nodeFontColor,
+          'text-wrap':         'wrap',
+          'text-max-width':    '176px',
+          'line-height':       1.38,
+          'padding':           '10px',
+          'cursor':            'pointer',
+          'transition-property':  'border-width, border-color, background-color, opacity',
+          'transition-duration':  '0.15s'
+        }
+      },
+      // Active press overlay
+      {
+        selector: 'node:active',
+        style: { 'overlay-opacity': 0.06, 'overlay-color': '#C8973A' }
+      },
+      // Selected glow
+      {
+        selector: 'node:selected',
+        style: {
+          'border-width':     4,
+          'border-color':     C.selectedGlow,
+          'shadow-blur':      20,
+          'shadow-color':     C.selectedGlow,
+          'shadow-opacity':   0.35,
+          'shadow-offset-x':  0,
+          'shadow-offset-y':  0
+        }
+      },
+      // Parent–child edge: gold taxi
+      {
+        selector: 'edge.parent',
+        style: {
+          'width':               1.5,
+          'line-color':          C.parentEdge,
+          'line-opacity':        0.55,
+          'target-arrow-color':  C.parentEdge,
+          'target-arrow-shape':  'triangle',
+          'arrow-scale':         1.1,
+          'curve-style':         'taxi',
+          'taxi-direction':      'downward',
+          'taxi-turn':           '50%',
+          'line-style':          'solid'
+        }
+      },
+      // Spouse edge: rust dashed
+      {
+        selector: 'edge.spouse',
+        style: {
+          'width':              2,
+          'line-color':         C.spouseEdge,
+          'line-opacity':       0.75,
+          'target-arrow-shape': 'none',
+          'curve-style':        'bezier',
+          'line-style':         'dashed',
+          'line-dash-pattern':  [6, 4]
+        }
+      },
+      // Selected edge
+      {
+        selector: 'edge:selected',
+        style: { 'width': 3.5, 'line-opacity': 1 }
+      }
+    ];
+  }
+
+  // ── Tooltip ───────────────────────────────────────────────────────────────
+  function _showTooltip(node, rPos) {
+    var p = getPersonById(node.id());
+    if (!p) return;
+    hideTreeTooltip();
+
+    var inner = document.getElementById('tree-tooltip-inner');
+    if (!inner) return;
+
+    var relCount = getRelationshipsForPerson(p.id).length;
+    var isLiving = (p.isLiving !== false && !p.dateOfDeath);
+    var statusBadge = isLiving
+      ? '<span style="font-size:10px;padding:2px 9px;border-radius:20px;background:rgba(61,90,62,0.25);color:#5C8A5D;font-weight:600;">' +
+          'Living</span>'
+      : '<span style="font-size:10px;padding:2px 9px;border-radius:20px;background:rgba(255,255,255,0.10);color:rgba(255,255,255,0.5);font-weight:600;">' +
+          'Deceased</span>';
+
+    var tags = (p.tags && p.tags.length)
+      ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;">' +
+          p.tags.map(function(t) {
+            return '<span style="font-size:10px;padding:2px 8px;border-radius:20px;' +
+              'background:rgba(200,151,58,0.15);color:#E8B85A;font-weight:500;">' +
+              escapeHtml(t) + '</span>';
+          }).join('') +
+        '</div>'
+      : '';
+
+    var dates = '';
+    if (p.dateOfBirth) {
+      dates = '<div style="font-size:11px;color:rgba(255,255,255,0.5);margin-top:4px;">' +
+        'b. ' + escapeHtml(p.dateOfBirth) +
+        (p.dateOfDeath ? ' &nbsp;·&nbsp; d. ' + escapeHtml(p.dateOfDeath) : '') +
+        '</div>';
+    }
+
+    inner.innerHTML =
+      // Close button
+      '<button onclick="hideTreeTooltip()" style="position:absolute;top:10px;right:10px;' +
+        'background:none;border:none;color:rgba(255,255,255,0.35);cursor:pointer;' +
+        'font-size:18px;line-height:1;padding:2px;">&times;</button>' +
+
+      // Header: avatar + name
+      '<div style="display:flex;align-items:flex-start;gap:12px;">' +
+        '<div style="flex-shrink:0;">' + renderAvatar(p, 'md') + '</div>' +
+        '<div style="min-width:0;">' +
+          '<div style="font-family:\'Cormorant Garamond\',serif;font-size:18px;font-weight:600;' +
+            'color:white;line-height:1.2;">' + escapeHtml(p.fullName) + '</div>' +
+          (p.preferredName && p.preferredName !== p.fullName
+            ? '<div style="font-size:11px;color:rgba(255,255,255,0.4);margin-top:1px;">"' +
+                escapeHtml(p.preferredName) + '"</div>' : '') +
+          dates +
+          '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">' +
+            statusBadge +
+            '<span style="font-size:10px;color:rgba(255,255,255,0.35);">' +
+              relCount + ' connection' + (relCount !== 1 ? 's' : '') +
+            '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      tags +
+
+      // Action buttons
+      '<div style="display:flex;gap:8px;margin-top:14px;">' +
+        '<button onclick="navigateTo(\'people\',{personId:\'' + p.id + '\'});AppState.set(\'personDetailMode\',\'view\');hideTreeTooltip();" ' +
+          'style="flex:1;font-family:\'DM Sans\',sans-serif;font-size:12px;font-weight:600;padding:8px 0;' +
+          'border-radius:8px;border:none;background:linear-gradient(135deg,#C8973A,#E8B85A);' +
+          'color:#2C1A0E;cursor:pointer;transition:opacity 0.15s;" ' +
+          'onmouseover="this.style.opacity=\'0.85\'" onmouseout="this.style.opacity=\'1\'">' +
+          'View Details' +
+        '</button>' +
+        '<button onclick="recenterTreeOn(\'' + p.id + '\');hideTreeTooltip();" ' +
+          'style="flex:1;font-family:\'DM Sans\',sans-serif;font-size:12px;font-weight:600;padding:8px 0;' +
+          'border-radius:8px;border:1.5px solid rgba(200,151,58,0.4);background:transparent;' +
+          'color:#E8B85A;cursor:pointer;transition:all 0.15s;" ' +
+          'onmouseover="this.style.background=\'rgba(200,151,58,0.12)\'" ' +
+          'onmouseout="this.style.background=\'transparent\'">' +
+          'Center Here' +
+        '</button>' +
+      '</div>';
+
+    // Position tooltip intelligently
+    var cyEl   = document.getElementById('cy');
+    var cyRect = cyEl ? cyEl.getBoundingClientRect() : { left: 0, top: 0 };
+    var x = cyRect.left + rPos.x + 18;
+    var y = cyRect.top  + rPos.y - 40;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var TW = 296, TH = 280;
+    if (x + TW > vw - 8) x = vw - TW - 8;
+    if (y + TH > vh - 8) y = vh - TH - 8;
+    if (x < 8) x = 8;
+    if (y < 8) y = 8;
+
+    var tooltip = document.getElementById('tree-tooltip');
+    tooltip.style.left    = x + 'px';
+    tooltip.style.top     = y + 'px';
+    tooltip.style.display = 'block';
+  }
+
+  window.hideTreeTooltip = function() {
+    var t = document.getElementById('tree-tooltip');
+    if (t) t.style.display = 'none';
+  };
+
+  // ── Controls ──────────────────────────────────────────────────────────────
+  window.recenterTreeOn = function(pid) {
+    _centerPersonId = pid;
+    AppState.treeRootPersonId = pid;
+    if (_centerPickerApi) _centerPickerApi.setValue(pid);
+    _buildGraph();
+  };
+
+  window.setTreeLayout = function(mode) {
+    if (mode === _layout) return;
+    _layout = mode;
+    AppState.treeLayout = mode;
+
+    // Re-style toggle buttons
+    var bBase    = 'display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:40px;font-size:12px;font-weight:600;font-family:\'DM Sans\',sans-serif;cursor:pointer;transition:all 0.2s;border:1.5px solid;';
+    var bActive  = bBase + 'background:#2C1A0E;color:#E8B85A;border-color:#2C1A0E;';
+    var bInactive = bBase + 'background:transparent;color:#6B4F3A;border-color:rgba(44,26,14,0.15);';
+
+    var btnH = document.getElementById('btn-lh');
+    var btnG = document.getElementById('btn-lg');
+    if (btnH) btnH.style.cssText = (mode === 'hierarchy' ? bActive : bInactive) + 'border-radius:40px 0 0 40px;border-right:none;';
+    if (btnG) btnG.style.cssText = (mode === 'graph' ? bActive : bInactive) + 'border-radius:0 40px 40px 0;border-left:1px solid rgba(44,26,14,0.12);';
+
+    if (_cy) _cy.layout(_getLayout()).run();
+  };
+
+  window.treeZoomIn  = function() {
+    if (_cy) _cy.zoom({ level: _cy.zoom() * 1.3, renderedPosition: { x: _cy.width() / 2, y: _cy.height() / 2 } });
+  };
+  window.treeZoomOut = function() {
+    if (_cy) _cy.zoom({ level: _cy.zoom() * 0.75, renderedPosition: { x: _cy.width() / 2, y: _cy.height() / 2 } });
+  };
+  window.treeFitAll  = function() { if (_cy) _cy.fit(undefined, 48); };
+
+  // ── React to data changes ─────────────────────────────────────────────────
+  AppState.subscribe('people',        function() { if (AppState.currentView === 'tree') _render(); });
+  AppState.subscribe('relationships', function() { if (AppState.currentView === 'tree') _render(); });
+
+})();
+</script>

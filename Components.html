@@ -1,0 +1,340 @@
+<script>
+/**
+ * Components - Shared UI: toasts, modals, person picker, avatar, skeleton, empty state
+ * Roots heritage design system
+ */
+
+// ---- SVG Icons ----
+var Icons = {
+  search: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>',
+  plus: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>',
+  edit: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>',
+  trash: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>',
+  arrowLeft: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>',
+  chevronRight: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>',
+  user: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>',
+  users: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>',
+  settings: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>',
+  refresh: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>',
+  close: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>',
+  check: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>',
+  tree: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm5 8a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1v-2zm-4 8a1 1 0 011-1h4a1 1 0 011 1v0a1 1 0 01-1 1H6a1 1 0 01-1-1v0zm10 0a1 1 0 011-1h4a1 1 0 011 1v0a1 1 0 01-1 1h-4a1 1 0 01-1-1v0z"/></svg>',
+  home: '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>',
+  download: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>',
+  zoomIn: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"/></svg>',
+  zoomOut: '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"/></svg>'
+};
+
+// ---- Toast System ----
+var _toastId = 0;
+
+window.showToast = function(message, type, options) {
+  type = type || 'info';
+  options = options || {};
+  var id = ++_toastId;
+
+  var toast = {
+    id: id,
+    message: message,
+    type: type,
+    retryFn: options.retryFn || null
+  };
+
+  AppState.toasts.push(toast);
+  renderToasts();
+
+  // success: 3s, info: 5s, error: stays unless autoDismiss forced
+  var dismissTime = (type === 'error' && !options.autoDismiss) ? null
+                  : (type === 'success' ? 3000 : 5000);
+  if (dismissTime) {
+    setTimeout(function() { dismissToast(id); }, dismissTime);
+  }
+
+  return id;
+};
+
+window.dismissToast = function(id) {
+  var el = document.getElementById('toast-' + id);
+  if (el) {
+    el.style.animation = 'toastOut 0.25s ease forwards';
+    setTimeout(function() {
+      AppState.toasts = AppState.toasts.filter(function(t) { return t.id !== id; });
+      renderToasts();
+    }, 260);
+  } else {
+    AppState.toasts = AppState.toasts.filter(function(t) { return t.id !== id; });
+    renderToasts();
+  }
+};
+
+function renderToasts() {
+  var container = document.getElementById('toast-container');
+  if (!container) return;
+
+  // Ensure the container is positioned correctly
+  container.style.cssText = 'position:fixed;bottom:1.5rem;right:1.5rem;z-index:200;display:flex;flex-direction:column;gap:10px;';
+
+  container.innerHTML = AppState.toasts.map(function(t) {
+    var typeClass = t.type === 'success' ? 'success'
+                  : t.type === 'error'   ? 'error'
+                  : 'info';
+
+    // Icon: check for success, close for error, blank circle for info
+    var icon = t.type === 'success'
+      ? '<span style="flex-shrink:0;opacity:0.9;">' + Icons.check + '</span>'
+      : t.type === 'error'
+      ? '<span style="flex-shrink:0;opacity:0.9;">' + Icons.close + '</span>'
+      : '';
+
+    var retryBtn = t.retryFn
+      ? '<button onclick="(' + t.retryFn.toString() + ')()" '
+          + 'style="font-size:11px;font-weight:600;text-decoration:underline;margin-left:8px;opacity:0.85;background:none;border:none;cursor:pointer;color:inherit;">Retry</button>'
+      : '';
+
+    return '<div id="toast-' + t.id + '" class="toast-roots ' + typeClass + ' toast-enter" '
+         + 'style="display:flex;align-items:flex-start;gap:10px;">'
+         + icon
+         + '<div style="flex:1;line-height:1.45;">' + escapeHtml(t.message) + retryBtn + '</div>'
+         + '<button onclick="dismissToast(' + t.id + ')" '
+         + 'style="flex-shrink:0;background:none;border:none;cursor:pointer;color:inherit;opacity:0.65;padding:0;line-height:1;" '
+         + 'aria-label="Dismiss">' + Icons.close + '</button>'
+         + '</div>';
+  }).join('');
+}
+
+// ---- Modal System ----
+window.showModal = function(title, bodyHtml, actions) {
+  var backdrop = document.getElementById('modal-backdrop');
+  var modal    = document.getElementById('global-modal');
+  if (!modal || !backdrop) return;
+
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+
+  var actionsHtml = (actions || []).map(function(a) {
+    var cls = a.variant === 'danger'  ? 'btn-danger-outline'
+            : a.variant === 'primary' ? 'btn-gold'
+            : 'btn-outline';
+    var handler = a.onclick || 'closeAllModals()';
+    return '<button onclick="' + handler + '" class="' + cls + '">'
+         + escapeHtml(a.label) + '</button>';
+  }).join('');
+
+  document.getElementById('modal-actions').innerHTML = actionsHtml;
+
+  backdrop.style.display = 'block';
+  modal.style.display = 'flex';
+};
+
+window.closeAllModals = function() {
+  var backdrop = document.getElementById('modal-backdrop');
+  var modal    = document.getElementById('global-modal');
+  if (backdrop) backdrop.style.display = 'none';
+  if (modal)    modal.style.display = 'none';
+};
+
+// ---- Avatar Component ----
+window.renderAvatar = function(person, size) {
+  size = size || 'sm';
+  var sizeClass = size === 'xl' ? 'avatar-xl'
+                : size === 'lg' ? 'avatar-lg'
+                : size === 'md' ? 'avatar-md'
+                : 'avatar-sm';
+  var genderClass = person.gender === 'male'   ? ' male'
+                  : person.gender === 'female' ? ' female'
+                  : '';
+  var initials = getInitials(person.fullName);
+  return '<div class="avatar-roots ' + sizeClass + genderClass + '">'
+       + escapeHtml(initials)
+       + '</div>';
+};
+
+// ---- Person Picker Component ----
+window.createPersonPicker = function(containerId, options) {
+  options = options || {};
+  var excludeIds  = options.excludeIds  || [];
+  var onSelect    = options.onSelect    || function() {};
+  var placeholder = options.placeholder || 'Type to search people\u2026';
+
+  var container = document.getElementById(containerId);
+  if (!container) return;
+
+  container.innerHTML =
+    '<div style="position:relative;">'
+    + '<input type="text" id="' + containerId + '-input" placeholder="' + placeholder + '" '
+    +   'class="field-input-roots" autocomplete="off" style="padding-right:36px;">'
+    + '<div id="' + containerId + '-dropdown" '
+    +   'style="display:none;position:absolute;z-index:120;width:100%;top:calc(100% + 6px);left:0;'
+    +          'background:white;border-radius:12px;border:1.5px solid rgba(44,26,14,0.10);'
+    +          'box-shadow:0 8px 32px rgba(44,26,14,0.14);overflow:hidden;max-height:260px;overflow-y:auto;">'
+    + '</div>'
+    + '<input type="hidden" id="' + containerId + '-value">'
+    + '<div id="' + containerId + '-selected" style="display:none;margin-top:8px;"></div>'
+    + '</div>';
+
+  var input       = document.getElementById(containerId + '-input');
+  var dropdown    = document.getElementById(containerId + '-dropdown');
+  var hiddenInput = document.getElementById(containerId + '-value');
+  var selectedDiv = document.getElementById(containerId + '-selected');
+
+  function showDropdown(matches) {
+    if (matches.length === 0) {
+      dropdown.innerHTML =
+        '<div style="padding:12px 16px;font-size:13px;color:var(--text-muted);font-style:italic;">No matches found</div>';
+    } else {
+      dropdown.innerHTML = matches.map(function(p) {
+        var birth = p.dateOfBirth ? ' \u00B7 b.\u202F' + p.dateOfBirth.substring(0, 4) : '';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;'
+             + 'cursor:pointer;transition:background 0.15s;font-size:13px;" '
+             + 'data-id="' + p.id + '" '
+             + 'onmouseover="this.style.background=\'var(--parchment)\'" '
+             + 'onmouseout="this.style.background=\'transparent\'">'
+             + renderAvatar(p, 'sm')
+             + '<div>'
+             +   '<span style="font-weight:500;color:var(--text-primary);">' + escapeHtml(p.fullName) + '</span>'
+             +   '<span style="color:var(--text-muted);font-size:12px;">' + escapeHtml(birth) + '</span>'
+             + '</div>'
+             + '</div>';
+      }).join('');
+    }
+    dropdown.style.display = 'block';
+  }
+
+  function hideDropdown() {
+    dropdown.style.display = 'none';
+  }
+
+  function showSelected(person) {
+    input.style.display = 'none';
+    hideDropdown();
+    selectedDiv.style.display = 'block';
+    selectedDiv.innerHTML =
+      '<div style="display:inline-flex;align-items:center;gap:8px;'
+      +     'background:var(--parchment);border-radius:40px;padding:6px 14px 6px 8px;'
+      +     'border:1.5px solid rgba(44,26,14,0.10);">'
+      + renderAvatar(person, 'sm')
+      + '<span style="font-size:13px;font-weight:500;color:var(--text-primary);">' + escapeHtml(person.fullName) + '</span>'
+      + '<button type="button" id="' + containerId + '-clear" '
+      +   'style="background:none;border:none;cursor:pointer;color:var(--text-muted);'
+      +          'display:flex;align-items:center;padding:0;margin-left:4px;" '
+      +   'aria-label="Clear selection">' + Icons.close + '</button>'
+      + '</div>';
+
+    document.getElementById(containerId + '-clear').addEventListener('click', function() {
+      hiddenInput.value = '';
+      input.value = '';
+      input.style.display = '';
+      selectedDiv.style.display = 'none';
+      selectedDiv.innerHTML = '';
+    });
+  }
+
+  input.addEventListener('input', function() {
+    var query = input.value.toLowerCase().trim();
+    if (query.length < 1) { hideDropdown(); return; }
+
+    var matches = getPeopleArray().filter(function(p) {
+      if (excludeIds.indexOf(p.id) !== -1) return false;
+      return p.fullName.toLowerCase().indexOf(query) !== -1
+          || (p.preferredName && p.preferredName.toLowerCase().indexOf(query) !== -1)
+          || (p.dateOfBirth   && p.dateOfBirth.indexOf(query) !== -1);
+    }).slice(0, 10);
+
+    showDropdown(matches);
+  });
+
+  dropdown.addEventListener('click', function(e) {
+    var item = e.target.closest('[data-id]');
+    if (!item) return;
+    var personId = item.dataset.id;
+    var person   = getPersonById(personId);
+    if (!person) return;
+
+    hiddenInput.value = personId;
+    showSelected(person);
+    onSelect(personId, person);
+  });
+
+  input.addEventListener('blur', function() {
+    setTimeout(function() { hideDropdown(); }, 200);
+  });
+
+  input.addEventListener('focus', function() {
+    if (input.value.trim().length > 0) {
+      input.dispatchEvent(new Event('input'));
+    }
+  });
+
+  return {
+    getValue: function() {
+      return hiddenInput.value || null;
+    },
+    setValue: function(personId) {
+      var person = getPersonById(personId);
+      if (!person) return;
+      hiddenInput.value = personId;
+      showSelected(person);
+    },
+    clear: function() {
+      hiddenInput.value = '';
+      input.value = '';
+      input.style.display = '';
+      selectedDiv.style.display = 'none';
+      selectedDiv.innerHTML = '';
+    }
+  };
+};
+
+// ---- Skeleton Cards ----
+window.renderSkeletonCards = function(count) {
+  var html = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;">';
+  for (var i = 0; i < count; i++) {
+    html +=
+      '<div class="card" style="padding:16px;">'
+      + '<div style="display:flex;align-items:center;gap:12px;">'
+      +   '<div class="skeleton" style="width:44px;height:44px;border-radius:50%;flex-shrink:0;"></div>'
+      +   '<div style="flex:1;">'
+      +     '<div class="skeleton" style="height:14px;width:65%;margin-bottom:8px;border-radius:6px;"></div>'
+      +     '<div class="skeleton" style="height:11px;width:40%;border-radius:6px;"></div>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="margin-top:14px;display:flex;gap:8px;">'
+      +   '<div class="skeleton" style="height:22px;width:52px;border-radius:20px;"></div>'
+      +   '<div class="skeleton" style="height:22px;width:40px;border-radius:20px;"></div>'
+      + '</div>'
+      + '</div>';
+  }
+  html += '</div>';
+  return html;
+};
+
+// ---- Empty State Component ----
+window.renderEmptyState = function(title, message, buttonText, buttonAction) {
+  var html =
+    '<div style="display:flex;align-items:center;justify-content:center;min-height:420px;padding:24px;">'
+    + '<div style="text-align:center;max-width:400px;width:100%;'
+    +            'background:var(--parchment);border-radius:20px;padding:48px 36px;'
+    +            'border:1.5px solid rgba(44,26,14,0.07);box-shadow:0 4px 24px rgba(44,26,14,0.08);">'
+    +   '<div style="width:64px;height:64px;margin:0 auto 20px;border-radius:50%;'
+    +              'background:rgba(200,151,58,0.15);display:flex;align-items:center;'
+    +              'justify-content:center;color:var(--gold);">'
+    +     Icons.users
+    +   '</div>'
+    +   '<h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;font-weight:500;'
+    +             'color:var(--bark);margin:0 0 10px;">' + escapeHtml(title) + '</h2>'
+    +   '<p style="font-size:14px;color:var(--text-secondary);line-height:1.6;margin:0 0 28px;">'
+    +     escapeHtml(message)
+    +   '</p>';
+
+  if (buttonText) {
+    html +=
+      '<button onclick="' + buttonAction + '" class="btn-gold" style="font-size:14px;padding:11px 28px;">'
+      + Icons.plus
+      + ' ' + escapeHtml(buttonText)
+      + '</button>';
+  }
+
+  html += '</div></div>';
+  return html;
+};
+</script>
